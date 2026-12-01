@@ -24,6 +24,14 @@ An extension for checking if `.git` (and more) is exposed on the websites you vi
   exposed source maps, leaked secrets/API keys, insecure password forms, sensitive
   HTML comments, mixed content, and exposed repo/backup links.
 - **Lighter network footprint** — magic-byte probes use HTTP Range requests.
+- **F12 analysis** — what you would look for in DevTools, done automatically:
+  server/framework versions in HTTP headers (`Server`, `X-Powered-By`, ...), session
+  cookies readable by JavaScript (no `HttpOnly`), JWTs and API keys in
+  `localStorage`/`sessionStorage`, and secrets or source maps in same-origin JS files.
+- **WordPress analysis** — only on sites detected as WordPress: user enumeration via
+  the REST API, exposed `wp-content/debug.log`, `wp-config.php` backups
+  (`.bak`, `~`, `.save`, `.swp`, ...), directory listing of `uploads`/`plugins`, and
+  (off by default) an enabled `xmlrpc.php`.
 
 ## Features
 
@@ -31,6 +39,8 @@ An extension for checking if `.git` (and more) is exposed on the websites you vi
 - Check if a `.env` file exists for each site you visit
 - Check if a `.DS_Store` file exists for each site you visit
 - Passive page checks: source maps, secrets, insecure forms, sensitive comments, mixed content, exposed links
+- F12 analysis: version-leaking headers, JS-readable session cookies, secrets in web storage, same-origin JS files
+- WordPress analysis: user enumeration, debug.log, wp-config.php backups, directory listing, xmlrpc.php
 - Check if the site is open source (github/gitlab)
 - Check if the site has security.txt
 - You will be notified when a folder is found
@@ -39,8 +49,11 @@ An extension for checking if `.git` (and more) is exposed on the websites you vi
 - View .git/config with one click
 - Options for: colors, notifications, timeouts and downloads
 
-_The core checks and the zero-request passive checks are on by default; Bazaar, CVS and
-Fossil are off (each adds one request per site). Open the settings to change this._
+_The core checks, the zero-request passive checks, the F12 analysis and the WordPress
+analysis are on by default; Bazaar, CVS, Fossil and the WordPress `xmlrpc.php` check are
+off. The F12 analysis adds one same-origin request for the headers plus one per
+same-origin script (at most 15, usually served from the cache); the WordPress probes
+only run when the page is a WordPress site. Open the settings to change this._
 
 ## Use responsibly
 

@@ -16,7 +16,18 @@ const DEFAULT_OPTIONS = {
         "insecureform": true,
         "comment": true,
         "mixedcontent": true,
-        "exposedlink": true
+        "exposedlink": true,
+        // F12 analysis
+        "headers": true,
+        "cookie": true,
+        "storage": true,
+        "jsfiles": true,
+        // WordPress analysis (only runs on WordPress sites)
+        "wp_users": true,
+        "wp_xmlrpc": false,
+        "wp_debuglog": true,
+        "wp_config": true,
+        "wp_listing": true
     },
     "color": "grey",
     "max_sites": 100,
@@ -581,7 +592,35 @@ function normalizeHttpUrl(value) {
     }
 }
 
-const FINDING_TYPES = new Set(["git", "svn", "hg", "env", "ds_store", "bzr", "cvs", "fossil", "sourcemap", "secret", "insecureform", "comment", "mixedcontent", "exposedlink"]);
+const FINDING_TYPES = new Set(["git", "svn", "hg", "env", "ds_store", "bzr", "cvs", "fossil", "sourcemap", "secret", "insecureform", "comment", "mixedcontent", "exposedlink", "headers", "cookie", "storage", "wp_users", "wp_xmlrpc", "wp_debuglog", "wp_config", "wp_listing"]);
+
+// Where a finding lives when the type alone fixes it. Types missing here point
+// at the page, unless the content script sent the exact path it read.
+const FINDING_PATHS = {
+    git: GIT_PATH,
+    svn: SVN_PATH,
+    hg: HG_PATH,
+    env: ENV_PATH,
+    ds_store: DS_STORE,
+    bzr: BZR_PATH,
+    cvs: CVS_PATH,
+    fossil: FOSSIL_PATH,
+    wp_users: "/wp-json/wp/v2/users",
+    wp_xmlrpc: "/xmlrpc.php",
+    wp_debuglog: "/wp-content/debug.log",
+    wp_config: "/wp-config.php.bak",
+    wp_listing: "/wp-content/uploads/"
+};
+
+// A path sent by the content script ends up in an href: only a plain
+// same-origin path is kept (no scheme, no "//host", no traversal tricks).
+function safeFindingPath(value) {
+    if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") ||
+        value.length > 256 || /[\s\\]/.test(value)) {
+        return null;
+    }
+    return value;
+}
 
 
 function checkOptions(default_options, storage_options) {
@@ -668,6 +707,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const types = Array.isArray(data.types) ? data.types.filter((type) => FINDING_TYPES.has(type)) : [];
         const opensource = normalizeHttpUrl(data.opensource);
         const securitytxt = normalizeHttpUrl(data.securitytxt);
+        const paths = isPlainObject(data.paths) ? data.paths : {};
 
         if (!origin || types.length === 0) {
             debugLog('Ignoring a malformed findings message:', data);
@@ -683,16 +723,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                     const added = [];
 
                     for (const type of types) {
+                        // Passive findings (secret/comment/...) point at the page.
                         const findingUrl = origin + (
-                            type === 'git' ? GIT_PATH :
-                            type === 'svn' ? SVN_PATH :
-                            type === 'hg' ? HG_PATH :
-                            type === 'env' ? ENV_PATH :
-                            type === 'ds_store' ? DS_STORE :
-                            type === 'bzr' ? BZR_PATH :
-                            type === 'cvs' ? CVS_PATH :
-                            type === 'fossil' ? FOSSIL_PATH :
-                            '/'  // passive findings (secret/comment/...) point at the page
+                            safeFindingPath(paths[type]) || FINDING_PATHS[type] || '/'
                         );
 
                         if (!withExposedGit.some(item =>
@@ -732,7 +765,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                         insecureform: 'insecure password form',
                         comment: 'sensitive HTML comment',
                         mixedcontent: 'mixed content (http on https)',
-                        exposedlink: 'exposed repo/backup link'
+                        exposedlink: 'exposed repo/backup link',
+                        headers: 'server version in HTTP headers',
+                        cookie: 'session cookie readable by JavaScript',
+                        storage: 'token/secret in web storage',
+                        wp_users: 'WordPress user enumeration',
+                        wp_xmlrpc: 'WordPress xmlrpc.php enabled',
+                        wp_debuglog: 'WordPress debug.log',
+                        wp_config: 'WordPress wp-config.php backup',
+                        wp_listing: 'WordPress directory listing'
                     };
                     const label = (type) => labels[type] || type;
 
@@ -868,6 +909,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         'comment': () => check_comment = Boolean(msg.value),
         'mixedcontent': () => check_mixedcontent = Boolean(msg.value),
         'exposedlink': () => check_exposedlink = Boolean(msg.value),
+        // The F12/WordPress switches are read by the content script from the
+        // stored options: the background only acknowledges them.
+        'headers': () => {},
+        'cookie': () => {},
+        'storage': () => {},
+        'jsfiles': () => {},
+        'wp_users': () => {},
+        'wp_xmlrpc': () => {},
+        'wp_debuglog': () => {},
+        'wp_config': () => {},
+        'wp_listing': () => {},
         'notification_new_git': () => notification_new_git = Boolean(msg.value),
         'notification_download': () => notification_download = Boolean(msg.value),
         'check_opensource': () => check_opensource = Boolean(msg.value),

@@ -118,6 +118,55 @@ if (typeof window.dotGitInjected === 'undefined') {
     const PASSIVE_MAX_PER_NODE = 512 * 1024;
     const PASSIVE_MAX_TOTAL = 2 * 1024 * 1024;
 
+    // ── F12 analysis ────────────────────────────────────────────────────
+    // What a tester opens DevTools for: the response headers (Network tab),
+    // cookies and web storage (Application tab) and the external scripts
+    // (Sources tab). Only same-origin data is read.
+
+    // A header that names the software *and* its version. A bare "nginx" or
+    // "cloudflare" says little; "Apache/2.4.29" or "PHP/7.2.1" maps to CVEs.
+    const VERSION_HEADERS = ["server", "x-powered-by", "x-aspnet-version", "x-aspnetmvc-version", "x-generator"];
+    const VERSION_SEARCH = /\d+\.\d+/;
+
+    // Session cookies that should be HttpOnly: when document.cookie can read
+    // them, any XSS on the site can steal the session.
+    const SESSION_COOKIE_SEARCH =
+        /^(?:PHPSESSID|JSESSIONID|ASP\.NET_SessionId|ASPSESSIONID\w*|connect\.sid|sessionid|session|sid|laravel_session|ci_session|_session_id|wordpress_logged_in_\w+|wordpress_sec_\w+)$/i;
+
+    // A JSON Web Token in web storage is a bearer credential readable by any
+    // script on the page. Three base64url parts, the first one a JSON header.
+    const JWT_SEARCH = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/;
+
+    // External scripts are fetched once more (from the HTTP cache most of the
+    // time): only same-origin ones, a few of them, under a size cap.
+    const MAX_EXTERNAL_SCRIPTS = 15;
+    const MAX_EXTERNAL_SCRIPT_BYTES = 3 * 1024 * 1024;
+
+    // ── WordPress analysis ──────────────────────────────────────────────
+    // Only run when the page is a WordPress site: the probes below would be
+    // useless requests anywhere else.
+    const WP_DETECT_SELECTOR =
+        'meta[name="generator" i][content^="WordPress" i],' +
+        'link[href*="/wp-content/"],script[src*="/wp-content/"],' +
+        'link[href*="/wp-includes/"],script[src*="/wp-includes/"],' +
+        'link[rel="https://api.w.org/"]';
+
+    const WP_USERS_PATHS = ["/wp-json/wp/v2/users", "/?rest_route=/wp/v2/users"];
+    const WP_XMLRPC_PATH = "/xmlrpc.php";
+    const WP_XMLRPC_SEARCH = /XML-RPC server accepts POST requests only/;
+    const WP_DEBUGLOG_PATH = "/wp-content/debug.log";
+    const WP_DEBUGLOG_SEARCH = /PHP (?:Notice|Warning|Fatal error|Parse error|Deprecated|Stack trace)/;
+    const WP_LISTING_PATHS = ["/wp-content/uploads/", "/wp-content/plugins/", "/wp-includes/"];
+    const WP_LISTING_SEARCH = /<title>Index of \/|<h1>Index of \//i;
+    // Editors and admins leave copies next to wp-config.php; the server then
+    // serves them as text since the extension is no longer .php.
+    const WP_CONFIG_BACKUPS = [
+        "/wp-config.php.bak", "/wp-config.php~", "/wp-config.php.save",
+        "/wp-config.php.old", "/wp-config.php.orig", "/wp-config.php.txt",
+        "/wp-config.bak", "/wp-config.old", "/.wp-config.php.swp", "/wp-config.php.swp"
+    ];
+    const WP_CONFIG_SEARCH = /define\s*\(\s*['"]DB_(?:PASSWORD|USER|NAME)['"]/;
+
     const SECURITYTXT_PATHS = [
         "/.well-known/security.txt",
         "/security.txt",
@@ -481,6 +530,234 @@ if (typeof window.dotGitInjected === 'undefined') {
         return found;
     }
 
+    // ── F12 analysis ────────────────────────────────────────────────────
+
+    // Network tab: one same-origin request for the page, then read the headers.
+    async function checkHeaders(url, timeout) {
+        try {
+            const response = await fetchWithTimeout(url + "/", {timeout, cache: "no-store"});
+            // Headers only: drop the body instead of buffering it.
+            if (response.body && typeof response.body.cancel === "function") {
+                response.body.cancel().catch(() => {});
+            }
+            for (const name of VERSION_HEADERS) {
+                const value = response.headers.get(name);
+                if (value && VERSION_SEARCH.test(value)) {
+                    debugLog('Version disclosed in header:', name, value);
+                    return true;
+                }
+            }
+        } catch (error) {
+            // Ignore error
+        }
+        return false;
+    }
+
+    // Application tab > Cookies: a session cookie readable from JavaScript.
+    function hasReadableSessionCookie() {
+        try {
+            return document.cookie.split(";").some(pair => {
+                const name = pair.split("=")[0].trim();
+                return name !== "" && SESSION_COOKIE_SEARCH.test(name);
+            });
+        } catch (error) {
+            // document.cookie throws on sandboxed documents.
+            return false;
+        }
+    }
+
+    // Application tab > Local/Session storage: a token or a key at rest.
+    function hasStorageSecret() {
+        for (const getStore of [() => window.localStorage, () => window.sessionStorage]) {
+            let store;
+            try {
+                store = getStore();
+            } catch (error) {
+                continue;   // storage disabled or blocked by the browser
+            }
+            if (!store) {
+                continue;
+            }
+            let scanned = 0;
+            try {
+                for (let i = 0; i < store.length; i++) {
+                    const key = store.key(i) || "";
+                    const raw = store.getItem(key) || "";
+                    const value = raw.length > PASSIVE_MAX_PER_NODE ? raw.slice(0, PASSIVE_MAX_PER_NODE) : raw;
+                    if (JWT_SEARCH.test(value) || SECRET_PATTERNS.some(re => re.test(value))) {
+                        debugLog('Secret in web storage under key:', key);
+                        return true;
+                    }
+                    scanned += value.length;
+                    if (scanned >= PASSIVE_MAX_TOTAL) {
+                        break;
+                    }
+                }
+            } catch (error) {
+                // Ignore a storage that changes while it is read.
+            }
+        }
+        return false;
+    }
+
+    // Sources tab: the same-origin external scripts, searched for the same
+    // secret shapes and source map comments as the inline ones.
+    async function scanExternalScripts(timeout, functions) {
+        const found = new Set();
+        const urls = [];
+        try {
+            for (const el of document.scripts) {
+                if (!el.src) {
+                    continue;
+                }
+                const src = new URL(el.src, location.href);
+                if (src.origin === location.origin && !urls.includes(src.href)) {
+                    urls.push(src.href);
+                }
+                if (urls.length >= MAX_EXTERNAL_SCRIPTS) {
+                    break;
+                }
+            }
+        } catch (error) {
+            return found;
+        }
+
+        await Promise.all(urls.map(async (src) => {
+            try {
+                const response = await fetchWithTimeout(src, {timeout});
+                if (response.status !== 200) {
+                    return;
+                }
+                const text = await readText(response, MAX_EXTERNAL_SCRIPT_BYTES);
+                if (text === null) {
+                    return;
+                }
+                if (Boolean(functions.sourcemap) && SOURCEMAP_SEARCH.test(text)) {
+                    found.add("sourcemap");
+                }
+                if (Boolean(functions.secret) && SECRET_PATTERNS.some(re => re.test(text))) {
+                    debugLog('Secret in external script:', src);
+                    found.add("secret");
+                }
+            } catch (error) {
+                // Ignore error
+            }
+        }));
+        return found;
+    }
+
+    async function scanDevtools(url, timeout, functions) {
+        const found = new Set();
+        const [headers, scripts] = await Promise.all([
+            Boolean(functions.headers) ? checkHeaders(url, timeout) : Promise.resolve(false),
+            Boolean(functions.jsfiles) && (Boolean(functions.secret) || Boolean(functions.sourcemap))
+                ? scanExternalScripts(timeout, functions) : Promise.resolve(new Set())
+        ]);
+        if (headers) found.add("headers");
+        for (const type of scripts) found.add(type);
+        if (Boolean(functions.cookie) && hasReadableSessionCookie()) found.add("cookie");
+        if (Boolean(functions.storage) && hasStorageSecret()) found.add("storage");
+        return found;
+    }
+
+    // ── WordPress analysis ──────────────────────────────────────────────
+
+    function isWordPress() {
+        try {
+            return document.querySelector(WP_DETECT_SELECTOR) !== null;
+        } catch (error) {
+            return false;
+        }
+    }
+
+    // REST API user listing: an array of objects with a slug is the list of
+    // author logins, half of a brute-force attack.
+    async function checkWpUsers(url, timeout) {
+        for (const path of WP_USERS_PATHS) {
+            const ok = await checkTextFile(url + path, timeout, text => {
+                try {
+                    const users = JSON.parse(text);
+                    return Array.isArray(users) && users.length > 0 &&
+                        users.some(user => user && typeof user.slug === "string");
+                } catch (error) {
+                    return false;
+                }
+            });
+            if (ok) {
+                return path;
+            }
+        }
+        return false;
+    }
+
+    // The first match wins: one finding per type is enough for the list.
+    async function firstMatch(url, paths, timeout, validate, maxBytes) {
+        for (const path of paths) {
+            try {
+                const response = await fetchWithTimeout(url + path, {timeout});
+                if (response.status === 200) {
+                    const text = await readText(response, maxBytes);
+                    if (text !== null && validate(text)) {
+                        return path;
+                    }
+                }
+            } catch (error) {
+                // Ignore error
+            }
+        }
+        return false;
+    }
+
+    async function scanWordPress(url, timeout, functions) {
+        const found = new Map();   // type -> path
+        const wanted = ["wp_users", "wp_xmlrpc", "wp_debuglog", "wp_config", "wp_listing"];
+        if (!wanted.some(type => Boolean(functions[type])) || !isWordPress()) {
+            return found;
+        }
+        debugLog('WordPress detected, running the WordPress checks');
+
+        const [users, xmlrpc, debuglog, config, listing] = await Promise.all([
+            Boolean(functions.wp_users) ? checkWpUsers(url, timeout) : Promise.resolve(false),
+            Boolean(functions.wp_xmlrpc)
+                ? firstMatch(url, [WP_XMLRPC_PATH], timeout, text => WP_XMLRPC_SEARCH.test(text), 64 * 1024)
+                : Promise.resolve(false),
+            // A debug log can be huge: a Range request reads its first 64 KB.
+            Boolean(functions.wp_debuglog)
+                ? checkMagicPath(url, WP_DEBUGLOG_PATH, timeout, text => WP_DEBUGLOG_SEARCH.test(text))
+                : Promise.resolve(false),
+            Boolean(functions.wp_config)
+                ? firstMatch(url, WP_CONFIG_BACKUPS, timeout, text => WP_CONFIG_SEARCH.test(text), 1024 * 1024)
+                : Promise.resolve(false),
+            Boolean(functions.wp_listing)
+                ? firstMatch(url, WP_LISTING_PATHS, timeout, text => WP_LISTING_SEARCH.test(text), 1024 * 1024)
+                : Promise.resolve(false)
+        ]);
+
+        if (users) found.set("wp_users", users);
+        if (xmlrpc) found.set("wp_xmlrpc", xmlrpc);
+        if (debuglog) found.set("wp_debuglog", debuglog);
+        if (config) found.set("wp_config", config);
+        if (listing) found.set("wp_listing", listing);
+        return found;
+    }
+
+    async function checkMagicPath(url, path, timeout, validate) {
+        try {
+            const response = await fetchWithTimeout(url + path, {
+                timeout,
+                headers: {Range: "bytes=0-65535"}
+            });
+            if (response.status === 200 || response.status === 206) {
+                // 206 is capped by the range; a server ignoring it gets 5 MB.
+                const text = await readText(response, 5 * 1024 * 1024);
+                return text !== null && validate(text.slice(0, 65536)) ? path : false;
+            }
+        } catch (error) {
+            // Ignore error
+        }
+        return false;
+    }
+
     // A page that answers 200 with prose (a soft 404, an SPA fallback) can still
     // contain "something=value", and a 404 page can echo the requested path. A
     // dotenv file, on the other hand, is only assignments and comments: reject the
@@ -660,7 +937,16 @@ if (typeof window.dotGitInjected === 'undefined') {
 
             const passive = await passivePromise;
 
-            debugLog('Check results:', {git, svn, hg, env, ds_store, bzr, cvs, fossil, passive: [...passive]});
+            // F12 and WordPress analyses run after the page has settled: the
+            // DOM, the cookies and the storage are then the ones a user sees.
+            const [devtools, wordpress] = await Promise.all([
+                scanDevtools(url, timeout, functions),
+                scanWordPress(url, timeout, functions)
+            ]);
+            for (const type of devtools) passive.add(type);
+
+            debugLog('Check results:', {git, svn, hg, env, ds_store, bzr, cvs, fossil,
+                passive: [...passive], wordpress: [...wordpress.keys()]});
 
             const types = [];
             if (git) types.push('git');
@@ -672,6 +958,10 @@ if (typeof window.dotGitInjected === 'undefined') {
             if (cvs) types.push('cvs');
             if (fossil) types.push('fossil');
             for (const type of passive) types.push(type);
+            for (const type of wordpress.keys()) types.push(type);
+
+            // The exact file a finding was read from, when it is not fixed.
+            const paths = Object.fromEntries(wordpress);
 
             debugLog('Found types:', types);
 
@@ -694,6 +984,7 @@ if (typeof window.dotGitInjected === 'undefined') {
                         data: {
                             url: url,
                             types: types,
+                            paths: paths,
                             opensource: opensource,
                             securitytxt: securitytxt
                         }
@@ -715,6 +1006,7 @@ if (typeof window.dotGitInjected === 'undefined') {
                 cvs,
                 fossil,
                 passive: [...passive],
+                wordpress: [...wordpress.keys()],
                 securitytxt,
                 opensource
             };
