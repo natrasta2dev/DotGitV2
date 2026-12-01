@@ -4,10 +4,19 @@ import "/lib/pako_inflate.min.js";
 const DEFAULT_OPTIONS = {
     "functions": {
         "git": true,
-        "svn": false,
-        "hg": false,
-        "env": false,
-        "ds_store": false
+        "svn": true,
+        "hg": true,
+        "env": true,
+        "ds_store": true,
+        "bzr": false,
+        "cvs": false,
+        "fossil": false,
+        "sourcemap": true,
+        "secret": true,
+        "insecureform": true,
+        "comment": true,
+        "mixedcontent": true,
+        "exposedlink": true
     },
     "color": "grey",
     "max_sites": 100,
@@ -44,6 +53,9 @@ const SVN_PATH = "/.svn/";
 const HG_PATH = "/.hg/";
 const ENV_PATH = "/.env";
 const DS_STORE = "/.DS_Store";
+const BZR_PATH = "/.bzr/";
+const CVS_PATH = "/CVS/";
+const FOSSIL_PATH = "/.fslckout";
 
 const GIT_TREE_HEADER = "tree ";
 const GIT_OBJECTS_PATH = "objects/";
@@ -89,6 +101,15 @@ let check_svn;
 let check_hg;
 let check_env;
 let check_ds_store;
+let check_bzr;
+let check_cvs;
+let check_fossil;
+let check_sourcemap;
+let check_secret;
+let check_insecureform;
+let check_comment;
+let check_mixedcontent;
+let check_exposedlink;
 let failed_in_a_row;
 let check_failed;
 let blacklist = [];
@@ -507,6 +528,15 @@ function set_options(options) {
     check_hg = Boolean(options.functions.hg);
     check_env = Boolean(options.functions.env);
     check_ds_store = Boolean(options.functions.ds_store);
+    check_bzr = Boolean(options.functions.bzr);
+    check_cvs = Boolean(options.functions.cvs);
+    check_fossil = Boolean(options.functions.fossil);
+    check_sourcemap = Boolean(options.functions.sourcemap);
+    check_secret = Boolean(options.functions.secret);
+    check_insecureform = Boolean(options.functions.insecureform);
+    check_comment = Boolean(options.functions.comment);
+    check_mixedcontent = Boolean(options.functions.mixedcontent);
+    check_exposedlink = Boolean(options.functions.exposedlink);
     debug = Boolean(options.debug);
     check_failed = Boolean(options.check_failed);
     blacklist = options.blacklist;
@@ -551,7 +581,7 @@ function normalizeHttpUrl(value) {
     }
 }
 
-const FINDING_TYPES = new Set(["git", "svn", "hg", "env", "ds_store"]);
+const FINDING_TYPES = new Set(["git", "svn", "hg", "env", "ds_store", "bzr", "cvs", "fossil", "sourcemap", "secret", "insecureform", "comment", "mixedcontent", "exposedlink"]);
 
 
 function checkOptions(default_options, storage_options) {
@@ -658,7 +688,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                             type === 'svn' ? SVN_PATH :
                             type === 'hg' ? HG_PATH :
                             type === 'env' ? ENV_PATH :
-                            DS_STORE
+                            type === 'ds_store' ? DS_STORE :
+                            type === 'bzr' ? BZR_PATH :
+                            type === 'cvs' ? CVS_PATH :
+                            type === 'fossil' ? FOSSIL_PATH :
+                            '/'  // passive findings (secret/comment/...) point at the page
                         );
 
                         if (!withExposedGit.some(item =>
@@ -689,7 +723,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                         svn: 'svn repository',
                         hg: 'hg repository',
                         env: '.env file',
-                        ds_store: '.DS_Store file'
+                        ds_store: '.DS_Store file',
+                        bzr: 'bazaar repository',
+                        cvs: 'cvs repository',
+                        fossil: 'fossil repository',
+                        sourcemap: 'exposed source map',
+                        secret: 'leaked secret/API key',
+                        insecureform: 'insecure password form',
+                        comment: 'sensitive HTML comment',
+                        mixedcontent: 'mixed content (http on https)',
+                        exposedlink: 'exposed repo/backup link'
                     };
                     const label = (type) => labels[type] || type;
 
@@ -816,6 +859,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         'hg': () => check_hg = Boolean(msg.value),
         'env': () => check_env = Boolean(msg.value),
         'ds_store': () => check_ds_store = Boolean(msg.value),
+        'bzr': () => check_bzr = Boolean(msg.value),
+        'cvs': () => check_cvs = Boolean(msg.value),
+        'fossil': () => check_fossil = Boolean(msg.value),
+        'sourcemap': () => check_sourcemap = Boolean(msg.value),
+        'secret': () => check_secret = Boolean(msg.value),
+        'insecureform': () => check_insecureform = Boolean(msg.value),
+        'comment': () => check_comment = Boolean(msg.value),
+        'mixedcontent': () => check_mixedcontent = Boolean(msg.value),
+        'exposedlink': () => check_exposedlink = Boolean(msg.value),
         'notification_new_git': () => notification_new_git = Boolean(msg.value),
         'notification_download': () => notification_download = Boolean(msg.value),
         'check_opensource': () => check_opensource = Boolean(msg.value),

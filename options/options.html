@@ -21,35 +21,112 @@
     </div>
     <div class="browser-style title-option">
         .svn
-        <input type="radio" id="svnOn" name="svn" value="on"/>
+        <input type="radio" id="svnOn" name="svn" value="on" checked/>
         <label for="svnOn">On</label>
 
-        <input type="radio" id="svnOff" name="svn" value="off" checked/>
+        <input type="radio" id="svnOff" name="svn" value="off"/>
         <label for="svnOff">Off</label>
     </div>
     <div class="browser-style title-option">
         .hg
-        <input type="radio" id="hgOn" name="hg" value="on"/>
+        <input type="radio" id="hgOn" name="hg" value="on" checked/>
         <label for="hgOn">On</label>
 
-        <input type="radio" id="hgOff" name="hg" value="off" checked/>
+        <input type="radio" id="hgOff" name="hg" value="off"/>
         <label for="hgOff">Off</label>
     </div>
     <div class="browser-style title-option">
         .env
-        <input type="radio" id="envOn" name="env" value="on"/>
+        <input type="radio" id="envOn" name="env" value="on" checked/>
         <label for="envOn">On</label>
 
-        <input type="radio" id="envOff" name="env" value="off" checked/>
+        <input type="radio" id="envOff" name="env" value="off"/>
         <label for="envOff">Off</label>
     </div>
     <div class="browser-style title-option">
         .DS_Store
-        <input type="radio" id="ds_storeOn" name="ds_store" value="on"/>
+        <input type="radio" id="ds_storeOn" name="ds_store" value="on" checked/>
         <label for="ds_storeOn">On</label>
 
-        <input type="radio" id="ds_storeOff" name="ds_store" value="off" checked/>
+        <input type="radio" id="ds_storeOff" name="ds_store" value="off"/>
         <label for="ds_storeOff">Off</label>
+    </div>
+    <div class="browser-style title-option">
+        .bzr (Bazaar)
+        <input type="radio" id="bzrOn" name="bzr" value="on"/>
+        <label for="bzrOn">On</label>
+
+        <input type="radio" id="bzrOff" name="bzr" value="off" checked/>
+        <label for="bzrOff">Off</label>
+    </div>
+    <div class="browser-style title-option">
+        CVS
+        <input type="radio" id="cvsOn" name="cvs" value="on"/>
+        <label for="cvsOn">On</label>
+
+        <input type="radio" id="cvsOff" name="cvs" value="off" checked/>
+        <label for="cvsOff">Off</label>
+    </div>
+    <div class="browser-style title-option">
+        .fslckout (Fossil)
+        <input type="radio" id="fossilOn" name="fossil" value="on"/>
+        <label for="fossilOn">On</label>
+
+        <input type="radio" id="fossilOff" name="fossil" value="off" checked/>
+        <label for="fossilOff">Off</label>
+    </div>
+</section>
+<section class="option">
+    <div class="browser-style title-option">
+        Passive checks (read the loaded page, no extra request)
+    </div>
+    <div class="browser-style title-option">
+        Exposed source map
+        <input type="radio" id="sourcemapOn" name="sourcemap" value="on" checked/>
+        <label for="sourcemapOn">On</label>
+
+        <input type="radio" id="sourcemapOff" name="sourcemap" value="off"/>
+        <label for="sourcemapOff">Off</label>
+    </div>
+    <div class="browser-style title-option">
+        Leaked secret / API key
+        <input type="radio" id="secretOn" name="secret" value="on" checked/>
+        <label for="secretOn">On</label>
+
+        <input type="radio" id="secretOff" name="secret" value="off"/>
+        <label for="secretOff">Off</label>
+    </div>
+    <div class="browser-style title-option">
+        Insecure password form
+        <input type="radio" id="insecureformOn" name="insecureform" value="on" checked/>
+        <label for="insecureformOn">On</label>
+
+        <input type="radio" id="insecureformOff" name="insecureform" value="off"/>
+        <label for="insecureformOff">Off</label>
+    </div>
+    <div class="browser-style title-option">
+        Sensitive HTML comment
+        <input type="radio" id="commentOn" name="comment" value="on" checked/>
+        <label for="commentOn">On</label>
+
+        <input type="radio" id="commentOff" name="comment" value="off"/>
+        <label for="commentOff">Off</label>
+    </div>
+    <div class="browser-style title-option">
+        Mixed content (http on https)
+        <input type="radio" id="mixedcontentOn" name="mixedcontent" value="on" checked/>
+        <label for="mixedcontentOn">On</label>
+
+        <input type="radio" id="mixedcontentOff" name="mixedcontent" value="off"/>
+        <label for="mixedcontentOff">Off</label>
+    </div>
+    <div class="browser-style title-option">
+        Exposed repo / backup link
+        <input type="radio" id="exposedlinkOn" name="exposedlink" value="on" checked/>
+        <label for="exposedlinkOn">On</label>
+
+        <input type="radio" id="exposedlinkOff" name="exposedlink" value="off"/>
+        <label for="exposedlinkOff">Off</label>
     </div>
 </section>
 <section class="option">

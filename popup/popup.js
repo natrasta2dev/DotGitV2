@@ -218,10 +218,41 @@ function addElements(element, array, callback, downloading, max_sites) {
             }
             link.setAttribute("href", HREF_PREFIX + callback(array[i].url) + "/.DS_Store");
         }
+        // Extra version-control systems: a plain link to the exposed directory
+        // (or file), same as svn/hg above. No download button — only git has one.
+        const VCS_LINK = {bzr: "/.bzr/", cvs: "/CVS/", fossil: "/.fslckout"};
+        if (VCS_LINK[callback(array[i].type)]) {
+            if (callback(array[i].securitytxt) !== "false" && callback(array[i].securitytxt) !== "undefined") {
+                listItem.appendChild(spanSecuritytxtStatus);
+            }
+            link.setAttribute("href", HREF_PREFIX + callback(array[i].url) + VCS_LINK[callback(array[i].type)]);
+        }
+        // Passive findings describe the page itself: the link opens the site.
+        const PASSIVE_TYPES = ["sourcemap", "secret", "insecureform", "comment", "mixedcontent", "exposedlink"];
+        if (PASSIVE_TYPES.includes(callback(array[i].type))) {
+            if (callback(array[i].securitytxt) !== "false" && callback(array[i].securitytxt) !== "undefined") {
+                listItem.appendChild(spanSecuritytxtStatus);
+            }
+            link.setAttribute("href", callback(array[i].url));
+        }
         link.innerText = callback(array[i].url);
 
         spanLink.appendChild(link);
         listItem.appendChild(spanLink);
+
+        // Appended last, shown first: the list item lays its children out
+        // right to left (see popup.css).
+        const BADGE_LABEL = {
+            ds_store: "DS", sourcemap: "MAP", secret: "KEY",
+            insecureform: "FORM", comment: "NOTE",
+            mixedcontent: "HTTP", exposedlink: "LINK"
+        };
+        const type = callback(array[i].type);
+        const typeBadge = document.createElement("span");
+        typeBadge.setAttribute("class", "type-badge type-" + type.replace(/[^a-z_]/g, ""));
+        typeBadge.setAttribute("title", type);
+        typeBadge.textContent = BADGE_LABEL[type] || type;
+        listItem.appendChild(typeBadge);
         element.appendChild(listItem);
     }
 }
@@ -288,10 +319,13 @@ document.addEventListener("click", async (event) => {
     }
 });
 
-function setFoundTitle(count) {
+// The max is kept on the element: the counter text no longer has to be parsed.
+function setFoundTitle(count, maxSites) {
     const title = document.getElementById("hostsFoundTitle");
-    const shown = /Max shown: (\d+)/.exec(title.textContent);
-    title.textContent = "Total found: " + count + " Max shown: " + (shown ? shown[1] : 100);
+    if (maxSites !== undefined) {
+        title.dataset.max = String(maxSites);
+    }
+    title.textContent = count + " found · max " + (title.dataset.max || 100);
 }
 
 
@@ -304,12 +338,10 @@ document.addEventListener("DOMContentLoaded", function () {
             ? Math.min(Math.max(Math.trunc(storedMaxSites), 1), 1000000000)
             : 100;
         setFetchTimeout(visitedSite.options?.request_timeout);
-        document.getElementById("hostsFoundTitle").textContent =
-            "Total found: 0 Max shown: " + maxSites;
+        setFoundTitle(0, maxSites);
         if (typeof visitedSite.withExposedGit !== "undefined" && visitedSite.withExposedGit.length !== 0) {
-            let hostElementFoundTitle = document.getElementById("hostsFoundTitle");
             let max_sites = maxSites;
-            hostElementFoundTitle.textContent = "Total found: " + visitedSite.withExposedGit.length + " Max shown: " + max_sites;
+            setFoundTitle(visitedSite.withExposedGit.length);
 
             let hostElementFound = document.getElementById("hostsFound");
             if (typeof visitedSite.downloading !== "undefined" && visitedSite.downloading.length !== 0) {

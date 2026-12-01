@@ -1,77 +1,398 @@
+/* Sober dark glass theme. A popup cannot blur the page behind it, so the
+   blur is drawn here: a few soft colour orbs sit behind frosted panels. The
+   accent follows the "Color" option (body.custom-color.<name>). */
+
+:root {
+    color-scheme: dark;
+    --bg: #0d0f13;
+    --panel: rgba(255, 255, 255, 0.055);
+    --panel-hover: rgba(255, 255, 255, 0.085);
+    --border: rgba(255, 255, 255, 0.09);
+    --text: #e8eaed;
+    --muted: #8b9099;
+    --accent: #8b93a7;
+    --radius: 12px;
+}
+
+body.custom-color.grey   { --accent: #8b93a7; }
+body.custom-color.red    { --accent: #ef5350; }
+body.custom-color.green  { --accent: #43a047; }
+body.custom-color.blue   { --accent: #4f8cff; }
+body.custom-color.yellow { --accent: #f4c430; }
+body.custom-color.orange { --accent: #fb8c00; }
+body.custom-color.purple { --accent: #9c6bff; }
+body.custom-color.pink   { --accent: #ec407a; }
+body.custom-color.brown  { --accent: #a1887f; }
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    background: var(--bg);
+}
+
 body {
-    display: flex;
     /* No min-height in viewport units here: in a popup `vh` resolves to the
        popup window height, so the document can never shrink below the size it
        had when it was opened (clearing the list left a tall empty popup). */
-    min-width: 400px;
+    position: relative;
+    display: flex;
     flex-direction: column;
-    font-size: 1rem;
+    gap: 8px;
+    width: 420px;
+    margin: 0;
+    padding: 10px;
+    overflow-x: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
 }
 
-ul.collection {
-    max-height: 500px;
-    overflow-y: auto;
-    margin: 7px;
+/* ── Blurred background ─────────────────────────────────────────────── */
+
+.backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
 }
 
-#hostsFoundTitle {
-    white-space: pre;
-    font-size: 1.4rem;
+.orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(48px);
+    opacity: 0.35;
+}
+
+.orb-a {
+    width: 220px;
+    height: 220px;
+    top: -80px;
+    left: -60px;
+    background: var(--accent);
+}
+
+.orb-b {
+    width: 180px;
+    height: 180px;
+    top: 40px;
+    right: -70px;
+    background: #3b4a6b;
+}
+
+.orb-c {
+    width: 240px;
+    height: 160px;
+    bottom: -90px;
+    left: 30%;
+    background: var(--accent);
+    opacity: 0.18;
+}
+
+body > :not(.backdrop) {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+}
+
+.glass {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+}
+
+/* ── Header ─────────────────────────────────────────────────────────── */
+
+.topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 10px 10px 14px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.brand-mark {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+}
+
+.brand-text {
+    display: flex;
+    flex-direction: column;
 }
 
 .brand-logo {
-    font-weight: bold;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
 }
 
+.counter {
+    color: var(--muted);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+.actions {
+    display: flex;
+    gap: 4px;
+}
+
+button {
+    font: inherit;
+    color: inherit;
+}
+
+.icon-btn {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    cursor: pointer;
+    opacity: 0.75;
+    transition: background 0.15s, opacity 0.15s, border-color 0.15s;
+}
+
+.icon-btn:hover {
+    opacity: 1;
+    background: var(--panel-hover);
+    border-color: var(--border);
+}
+
+.icon-btn.danger:hover {
+    background: rgba(239, 83, 80, 0.18);
+    border-color: rgba(239, 83, 80, 0.35);
+}
+
+/* The click handler reads the button's id and classes: the icon inside must
+   never be the event target. */
+.icon-btn img,
+.btn-small img {
+    pointer-events: none;
+    display: block;
+}
+
+.icon-btn img {
+    width: 18px;
+    height: 18px;
+}
+
+/* ── Findings list ──────────────────────────────────────────────────── */
+
+ul.collection {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 480px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+
+ul.collection:empty::after {
+    content: "No exposure found yet.\A Browse around: findings show up here.";
+    white-space: pre;
+    display: block;
+    padding: 28px 16px;
+    text-align: center;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+}
+
+/* popup.js appends the actions first and the link last: row-reverse lays
+   them out as [type][url ……][status][extras][download][delete]. */
+.collection-item {
+    min-width: 0;
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 8px 8px 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.collection-item:hover {
+    background: var(--panel-hover);
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+.secondary-content {
+    flex: none;
+    display: flex;
+    align-items: center;
+}
+
+.truncate {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.collection-item > .truncate:not(.secondary-content) {
+    flex: 1;
+}
+
+.collection-item a {
+    color: var(--text);
+    text-decoration: none;
+}
+
+.collection-item .truncate > a:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--muted);
+    text-underline-offset: 2px;
+}
+
+.type-badge {
+    flex: none;
+    min-width: 42px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    border: 1px solid currentColor;
+    font: 600 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.5px;
+    text-align: center;
+    text-transform: uppercase;
+    opacity: 0.9;
+}
+
+.type-git      { color: #ff8a65; }
+.type-svn      { color: #64b5f6; }
+.type-hg       { color: #b0bec5; }
+.type-env      { color: #ffd54f; }
+.type-ds_store { color: #ce93d8; }
+.type-bzr      { color: #80cbc4; }
+.type-cvs      { color: #a5d6a7; }
+.type-fossil   { color: #90caf9; }
+/* Passive findings (page-level warnings) share a warmer palette. */
+.type-sourcemap    { color: #4db6ac; }
+.type-secret       { color: #ff5252; }
+.type-insecureform { color: #ffab40; }
+.type-comment      { color: #bcaaa4; }
+.type-mixedcontent { color: #ff7043; }
+.type-exposedlink  { color: #9fa8da; }
+
+/* Small square action buttons. Colour names are the ones popup.js sets. */
 .btn-small {
-    padding: 0 0;
-    height: auto;
-    transform: translateY(-2px);
-    margin-left: 4px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.06);
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, opacity 0.15s;
 }
 
-/* Both used to inherit the stock button teal, so a repository that is open
+.btn-small img {
+    width: 15px;
+    height: 15px;
+    opacity: 0.85;
+}
+
+.btn-small:hover img {
+    opacity: 1;
+}
+
+.btn-small.blue:hover {
+    background: rgba(79, 140, 255, 0.25);
+    border-color: rgba(79, 140, 255, 0.5);
+}
+
+.btn-small.red:hover {
+    background: rgba(239, 83, 80, 0.22);
+    border-color: rgba(239, 83, 80, 0.45);
+}
+
+.btn-small.amber:hover {
+    background: rgba(255, 179, 0, 0.22);
+    border-color: rgba(255, 179, 0, 0.45);
+}
+
+/* A .DS_Store that could not be read is marked red without hover. */
+.btn-small.red.browse-dsstore {
+    background: rgba(239, 83, 80, 0.22);
+    border-color: rgba(239, 83, 80, 0.45);
+}
+
+/* Both used to inherit the stock button colour, so a repository that is open
    source and one that publishes security.txt looked identical. */
 .opensource-color {
-    background-color: #4caf50 !important;
+    background: rgba(76, 175, 80, 0.18);
+    border-color: rgba(76, 175, 80, 0.45);
 }
 
 .security-color {
-    background-color: #7e57c2 !important;
+    background: rgba(126, 87, 194, 0.22);
+    border-color: rgba(149, 117, 205, 0.5);
 }
 
-/* The open source mark is an svg file like the rest of the icons now. */
-.opensource {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    color: #fff;
-}
-
-.opensource img {
-    display: block;
-    width: 15px;
-    height: 15px;
-}
-
-/* The material font is gone: the <i>/<a> keep the colours, radius and sizes,
-   the packaged svg is the icon itself (block inside the badges so the line
-   box does not inflate, inline so the 56px nav keeps centering it). */
-.material-icons img {
-    width: 24px;
-    height: 24px;
-    display: block;
-}
-
-nav .material-icons img {
-    display: inline-block;
-    vertical-align: middle;
+.btn-small.disabled {
+    opacity: 0.4;
+    cursor: progress;
 }
 
 .download-status {
-    padding: 0 10px;
-    height: auto;
-    color: black;
+    color: var(--muted);
+    font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+}
+
+.download-status:empty {
+    display: none;
+}
+
+/* ── Permissions banner (Firefox) ───────────────────────────────────── */
+
+.banner {
+    padding: 12px;
+    text-align: center;
+    border-color: rgba(244, 196, 48, 0.4);
+    background: rgba(244, 196, 48, 0.1);
+}
+
+.banner p {
+    margin: 0 0 10px;
+}
+
+.btn-primary {
+    padding: 6px 14px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
 }

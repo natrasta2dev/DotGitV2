@@ -1,15 +1,36 @@
 [![FF users](https://img.shields.io/amo/users/dotgit?color=orange&label=Firefox%20users)](https://addons.mozilla.org/it/firefox/addon/dotgit/)
 [![Chrome users](https://img.shields.io/chrome-web-store/users/pampamgoihgcedonnphgehgondkhikel?label=Chrome%20users)](https://chrome.google.com/webstore/detail/dotgit/pampamgoihgcedonnphgehgondkhikel)
 
-# DotGit
+# DotGitV2
 
-An extension for checking if .git is exposed in visited websites
+An extension for checking if `.git` (and more) is exposed on the websites you visit.
+
+> **DotGitV2** is a fork of [davtur19/DotGit](https://github.com/davtur19/DotGit)
+> with a redesigned popup, hardened detection and extra checks.
+> **Install from a release:** see **[docs/INSTALL.md](docs/INSTALL.md)**.
+
+<p align="center">
+  <img src="docs/screenshots/popup.png" alt="DotGitV2 popup" width="360">
+</p>
+
+## What's new in V2
+
+- **Sober, frosted-glass popup** with a per-type colour badge and a blurred background.
+- **Hardened VCS detection** — `.git/HEAD` is validated as a real HEAD line (no more
+  false positives on HTML), SVN also detects pre-1.7 working copies (`.svn/entries`),
+  and Mercurial detects modern/empty repos (`.hg/requires`).
+- **More version-control systems:** Bazaar (`.bzr`), CVS, Fossil (`.fslckout`).
+- **Passive checks (no extra request)** — read the already-loaded page to flag
+  exposed source maps, leaked secrets/API keys, insecure password forms, sensitive
+  HTML comments, mixed content, and exposed repo/backup links.
+- **Lighter network footprint** — magic-byte probes use HTTP Range requests.
 
 ## Features
 
-- Check if a .git/.svn/.hg folder exists for each site you visit
-- Check if a .env file exists for each site you visit
-- Check if a .DS_Store file exists for each site you visit
+- Check if a `.git`/`.svn`/`.hg`/`.bzr`/`CVS`/`.fslckout` folder exists for each site you visit
+- Check if a `.env` file exists for each site you visit
+- Check if a `.DS_Store` file exists for each site you visit
+- Passive page checks: source maps, secrets, insecure forms, sensitive comments, mixed content, exposed links
 - Check if the site is open source (github/gitlab)
 - Check if the site has security.txt
 - You will be notified when a folder is found
@@ -18,7 +39,15 @@ An extension for checking if .git is exposed in visited websites
 - View .git/config with one click
 - Options for: colors, notifications, timeouts and downloads
 
-_Some checks are turned off by default, open the settings to turn them on_
+_The core checks and the zero-request passive checks are on by default; Bazaar, CVS and
+Fossil are off (each adds one request per site). Open the settings to change this._
+
+## Use responsibly
+
+DotGit reads files that a site already serves publicly. Only run it against sites you
+own or are explicitly authorised to test (e.g. a bug-bounty scope or a pentest
+engagement). Retrieving a third party's configuration, source or secrets without
+authorisation is illegal in many jurisdictions.
 ## Timeouts
 
 Every network request (checks, downloads and the open-source probe) is aborted after the same **request timeout**,
@@ -37,7 +66,7 @@ timeout is counted as a network error, so a dead server cannot keep the download
   memory usable by extensions, and DotGit does everything in RAM)
 - Changing the download settings is recommended as by default the values are kept low to avoid problems for those who do
   not have a good connection or a good CPU, however too high values could freeze the browser even on powerful computers
-- By default, svn, mercurial, dotenv and .DS_Store are disabled, to activate them just go to settings and turn them on
+- By default, Bazaar, CVS and Fossil are disabled (each adds one request per site); to activate them go to settings and turn them on
 
 ## Screenshot
 

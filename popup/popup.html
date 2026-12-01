@@ -4,30 +4,38 @@
     <title>DotGit</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="../lib/materialize.min.css"/>
-
     <link rel="stylesheet" href="popup.css"/>
     <base target="_blank">
     <script src="dsstore_parser.js"></script>
     <script src="popup.js"></script>
 </head>
-<body class="darken-3 custom-color">
-<div id="permissions-banner" style="display: none; padding: 10px; text-align: center; background-color: #ffeb3b; color: black;">
-    <p>DotGit needs permissions to check websites for exposed Git repositories.</p>
-    <button id="request-permissions" class="waves-effect waves-light btn">Grant Permissions</button>
+<body class="custom-color">
+<div class="backdrop" aria-hidden="true">
+    <span class="orb orb-a"></span>
+    <span class="orb orb-b"></span>
+    <span class="orb orb-c"></span>
 </div>
-<nav>
-    <div class="nav-wrapper darken-3 custom-color">
-        <a class="left brand-logo">DotGit</a>
-        <ul class="right">
-            <li><a><i class="material-icons" title="About" id="about"><img src="../icons/info.svg" alt=""></i></a></li>
-            <li><a><i class="material-icons" title="Settings" id="options"><img src="../icons/settings.svg" alt=""></i></a></li>
-            <li><a><i class="material-icons" title="Delete all" id="reset"><img src="../icons/delete_forever.svg" alt=""></i></a></li>
-        </ul>
+
+<div id="permissions-banner" class="glass banner" style="display: none;">
+    <p>DotGit needs permissions to check websites for exposed Git repositories.</p>
+    <button id="request-permissions" class="btn-primary">Grant permissions</button>
+</div>
+
+<header class="glass topbar custom-color">
+    <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div class="brand-text">
+            <span class="brand-logo">DotGit</span>
+            <span id="hostsFoundTitle" class="counter">0 found · max 100</span>
+        </div>
     </div>
-</nav>
-<ul class="collection" id="hostsFound">
-    <li class="collection-item center" id="hostsFoundTitle">Total found: 0 Max shown: 100</li>
-</ul>
+    <nav class="actions">
+        <button class="icon-btn" title="About" id="about"><img src="../icons/info.svg" alt=""></button>
+        <button class="icon-btn" title="Settings" id="options"><img src="../icons/settings.svg" alt=""></button>
+        <button class="icon-btn danger" title="Delete all" id="reset"><img src="../icons/delete_forever.svg" alt=""></button>
+    </nav>
+</header>
+
+<ul class="collection" id="hostsFound"></ul>
 </body>
 </html>

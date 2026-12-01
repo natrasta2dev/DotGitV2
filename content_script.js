@@ -17,13 +17,22 @@ if (typeof window.dotGitInjected === 'undefined') {
     const GIT_PATH = "/.git/";
     const GIT_HEAD_PATH = GIT_PATH + "HEAD";
     const GIT_CONFIG_PATH = GIT_PATH + "config";
-    const GIT_HEAD_HEADER = "ref: refs/heads/";
     const GIT_CONFIG_SEARCH = /url = (.*(github\.com|gitlab\.com).*)/;
-    const GIT_OBJECTS_SEARCH = /^[a-f0-9]{40}/;
+    // HEAD is a single line: a symbolic ref, or the hash of a detached commit.
+    // The whole (trimmed) body must be that line, not merely start with a hash.
+    const GIT_HEAD_REF = /^ref:\s+refs\/\S+$/;
+    const GIT_HEAD_DETACHED = /^[a-f0-9]{40}$/;
 
     const SVN_PATH = "/.svn/";
     const SVN_DB_PATH = SVN_PATH + "wc.db";
     const SVN_DB_HEADER = "SQLite";
+    // Working copies older than 1.7 have no wc.db, only an entries file: XML
+    // up to 1.3, then a text file whose first line is its format number
+    // (8 for 1.4, 9 for 1.5, 10 for 1.6; 1.7+ keeps a stub containing 12).
+    const SVN_ENTRIES_PATH = SVN_PATH + "entries";
+    const SVN_ENTRIES_FORMAT = /^(?:[4-9]|1[0-2])$/;
+    const SVN_ENTRIES_XML_HEADER = "<?xml";
+    const SVN_ENTRIES_XML_SEARCH = "wc-entries";
 
     const HG_PATH = "/.hg/";
     const HG_MANIFEST_PATH = HG_PATH + "store/00manifest.i";
@@ -33,11 +42,81 @@ if (typeof window.dotGitInjected === 'undefined') {
         "\u0000\u0002\u0000\u0001",
         "\u0000\u0003\u0000\u0001",
     ];
+    // Every repository has a requires file, even an empty one or one whose
+    // revlogs use a header the manifest check does not know.
+    const HG_REQUIRES_PATH = HG_PATH + "requires";
+    const HG_REQUIRES_LINE = /^[a-z0-9][a-z0-9._-]*$/;
+    const HG_REQUIRES_KNOWN = [
+        "revlogv1",
+        "revlogv2",
+        "store",
+        "fncache",
+        "dotencode",
+        "generaldelta",
+        "sparserevlog",
+        "treemanifest",
+    ];
+
+    // Bazaar: every branch has a one-line format marker as its first file.
+    const BZR_PATH = "/.bzr/";
+    const BZR_FORMAT_PATH = BZR_PATH + "branch-format";
+    const BZR_FORMAT_SEARCH = /Bazaar/;
+
+    // CVS: the Entries file lists one line per tracked item, each starting with
+    // "/" (a file) or "D/" (a directory); Root holds the :method:... repository.
+    const CVS_PATH = "/CVS/";
+    const CVS_ENTRIES_PATH = CVS_PATH + "Entries";
+    const CVS_ENTRIES_LINE = /^(D)?\/[^/]*\//;
+
+    // Fossil: the checkout marker is a SQLite database (older checkouts used a
+    // plain-text file whose first line is "# comment ... fossil ...").
+    const FOSSIL_PATH = "/.fslckout";
+    const FOSSIL_HEADERS = ["SQLite", "# "];
 
     const ENV_PATH = "/.env";
 
     const DS_STORE = "/.DS_Store";
     const DS_STORE_HEADER = "\x00\x00\x00\x01Bud1";
+
+    // ── Passive detection ───────────────────────────────────────────────
+    // These read the page the browser already loaded: no request leaves for
+    // the site, so they cost nothing and never probe a third party.
+
+    // A source map comment points at the unminified source (and often the repo
+    // tree). Matches the inline "//# sourceMappingURL=" / "/*# ... */" forms.
+    const SOURCEMAP_SEARCH = /\/[/*][#@]\s*sourceMappingURL=/;
+
+    // High-confidence secret shapes only: each has a fixed prefix and length, so
+    // prose and minified code do not trip them.
+    const SECRET_PATTERNS = [
+        /AKIA[0-9A-Z]{16}/,                        // AWS access key id
+        /\bAIza[0-9A-Za-z_-]{35}\b/,               // Google API key
+        /\bsk_live_[0-9A-Za-z]{16,}\b/,            // Stripe live secret key
+        /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/,        // Slack token
+        /\bgh[pousr]_[0-9A-Za-z]{36,}\b/,          // GitHub token
+        /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----/, // PEM key
+    ];
+
+    // An HTML comment that carries a credential or a key, not just any TODO.
+    const COMMENT_SECRET_SEARCH =
+        /passw(?:or)?d|api[_-]?key|secret[_-]?key|access[_-]?token|-----BEGIN/i;
+
+    // A link or resource the page itself points at a repository, a dotenv file
+    // or a backup archive: the exposure is already in the DOM, no probe needed.
+    const EXPOSED_LINK_SEARCH =
+        /\/\.(?:git|svn|hg|bzr)\/|\/\.env(?:$|[?#])|\.(?:sql|bak|old|swp|zip|tar|tgz|7z|rar)(?:$|[?#])|\.tar\.gz(?:$|[?#])/i;
+
+    // Real mixed content is a sub-resource loaded over http on an https page.
+    // An <a href="http://..."> is an ordinary link, not mixed content, so only
+    // resource-bearing elements are inspected (kept low to avoid false alarms).
+    const MIXED_CONTENT_SELECTOR =
+        'script[src],link[rel~="stylesheet"][href],img[src],iframe[src],' +
+        'audio[src],video[src],source[src],embed[src],object[data]';
+
+    // Passive scanning never buffers an unbounded page: cap each node and the
+    // total, so a multi-megabyte inline script cannot stall the scan.
+    const PASSIVE_MAX_PER_NODE = 512 * 1024;
+    const PASSIVE_MAX_TOTAL = 2 * 1024 * 1024;
 
     const SECURITYTXT_PATHS = [
         "/.well-known/security.txt",
@@ -85,6 +164,26 @@ if (typeof window.dotGitInjected === 'undefined') {
         return text.length > maxBytes ? null : text;
     }
 
+    // Magic-byte checks only need the first bytes: ask for them with a Range
+    // request. A server that honours it answers 206 with ~1 KB (so even a large
+    // wc.db or manifest is validated without pulling the whole file); one that
+    // ignores Range answers 200 and is read under maxBytes as before.
+    async function checkMagic(to_check, timeout, maxBytes, validate) {
+        try {
+            const response = await fetchWithTimeout(to_check, {
+                timeout,
+                headers: {Range: "bytes=0-1023"}
+            });
+            if (response.status === 200 || response.status === 206) {
+                const text = await readText(response, maxBytes);
+                return text !== null && validate(text);
+            }
+        } catch (error) {
+            // Ignore error
+        }
+        return false;
+    }
+
     // Check for exposed Git repository
     async function checkGit(url, timeout) {
         const to_check = url + GIT_HEAD_PATH;
@@ -104,7 +203,8 @@ if (typeof window.dotGitInjected === 'undefined') {
                 }
                 debugLog('Git HEAD content:', text);
 
-                if (text.startsWith(GIT_HEAD_HEADER) || GIT_OBJECTS_SEARCH.test(text)) {
+                const head = text.trim();
+                if (GIT_HEAD_REF.test(head) || GIT_HEAD_DETACHED.test(head)) {
                     debugLog('Git repository found!');
                     return true;
                 }
@@ -120,18 +220,33 @@ if (typeof window.dotGitInjected === 'undefined') {
         return false;
     }
 
+    // A pre-1.7 entries file: the XML format, or a format number on line one.
+    // A soft 404 (HTML page answered with 200) matches neither.
+    function looksLikeSvnEntries(text) {
+        if (text.startsWith(SVN_ENTRIES_XML_HEADER)) {
+            return text.includes(SVN_ENTRIES_XML_SEARCH);
+        }
+        return SVN_ENTRIES_FORMAT.test(text.split(/\r?\n/, 1)[0].trim());
+    }
+
     // Check for exposed SVN repository
     async function checkSvn(url, timeout) {
-        const to_check = url + SVN_DB_PATH;
+        if (await checkMagic(url + SVN_DB_PATH, timeout, 64 * 1024,
+            text => text.startsWith(SVN_DB_HEADER))) {
+            return true;
+        }
+
+        // Only reached when wc.db is missing: an older working copy.
+        const entries = url + SVN_ENTRIES_PATH;
 
         try {
-            const response = await fetchWithTimeout(to_check, {
+            const response = await fetchWithTimeout(entries, {
                 timeout
             });
 
             if (response.status === 200) {
                 const text = await readText(response, 64 * 1024);
-                if (text !== null && text.startsWith(SVN_DB_HEADER)) {
+                if (text !== null && looksLikeSvnEntries(text)) {
                     return true;
                 }
             }
@@ -142,18 +257,47 @@ if (typeof window.dotGitInjected === 'undefined') {
         return false;
     }
 
+    // A requires file is a list of feature tokens, one per line. Every line must
+    // be a token (HTML, prose and binary fail) and one must be a known one.
+    function looksLikeHgRequires(text) {
+        if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/.test(text)) {
+            return false;
+        }
+        let known = false;
+        for (const raw of text.split(/\r?\n/)) {
+            const line = raw.trim();
+            if (line === "") {
+                continue;
+            }
+            if (!HG_REQUIRES_LINE.test(line)) {
+                return false;
+            }
+            if (HG_REQUIRES_KNOWN.includes(line)) {
+                known = true;
+            }
+        }
+        return known;
+    }
+
     // Check for exposed Mercurial repository
     async function checkHg(url, timeout) {
-        const to_check = url + HG_MANIFEST_PATH;
+        if (await checkMagic(url + HG_MANIFEST_PATH, timeout, 64 * 1024,
+            text => HG_MANIFEST_HEADERS.some(header => text.startsWith(header)))) {
+            return true;
+        }
+
+        // Only reached when the manifest check fails: a newer revlog format or
+        // an empty repository.
+        const requires = url + HG_REQUIRES_PATH;
 
         try {
-            const response = await fetchWithTimeout(to_check, {
+            const response = await fetchWithTimeout(requires, {
                 timeout
             });
 
             if (response.status === 200) {
                 const text = await readText(response, 64 * 1024);
-                if (text !== null && HG_MANIFEST_HEADERS.some(header => text.startsWith(header))) {
+                if (text !== null && looksLikeHgRequires(text)) {
                     return true;
                 }
             }
@@ -162,6 +306,179 @@ if (typeof window.dotGitInjected === 'undefined') {
         }
 
         return false;
+    }
+
+    // One small helper for the three single-file VCS probes below: fetch a path,
+    // read it under a 64 KB cap and test the body. Keeps each check to the same
+    // shape (one request, silent catch, content validation) as checkGit above.
+    async function checkTextFile(to_check, timeout, validate) {
+        try {
+            const response = await fetchWithTimeout(to_check, {timeout});
+            if (response.status === 200) {
+                const text = await readText(response, 64 * 1024);
+                return text !== null && validate(text);
+            }
+        } catch (error) {
+            // Ignore error
+        }
+        return false;
+    }
+
+    // Check for exposed Bazaar repository
+    function checkBzr(url, timeout) {
+        return checkTextFile(url + BZR_FORMAT_PATH, timeout,
+            text => BZR_FORMAT_SEARCH.test(text));
+    }
+
+    // Check for exposed CVS working copy
+    function checkCvs(url, timeout) {
+        return checkTextFile(url + CVS_ENTRIES_PATH, timeout, text => {
+            // Every non-empty line must be a CVS entry: an HTML page fails.
+            const lines = text.split(/\r?\n/).filter(line => line.trim() !== "");
+            return lines.length > 0 && lines.every(line =>
+                CVS_ENTRIES_LINE.test(line) || line.trim() === "D");
+        });
+    }
+
+    // Check for exposed Fossil checkout
+    function checkFossil(url, timeout) {
+        return checkTextFile(url + FOSSIL_PATH, timeout,
+            text => FOSSIL_HEADERS.some(header => text.startsWith(header)));
+    }
+
+    // Run the work when the main thread is next idle, so passive scanning does
+    // not compete with the page's own load. Capped: a busy page still gets
+    // scanned within maxWait instead of never.
+    function whenIdle(maxWait) {
+        return new Promise(resolve => {
+            if (typeof requestIdleCallback === "function") {
+                requestIdleCallback(() => resolve(), {timeout: maxWait});
+            } else {
+                setTimeout(resolve, 0);
+            }
+        });
+    }
+
+    // Concatenate the inline script bodies under the per-node and total caps.
+    // These hold most leaked keys and the sourceMappingURL; walking them is far
+    // cheaper than serialising the whole document to a string.
+    function collectScriptText() {
+        let text = "";
+        let total = 0;
+        try {
+            for (const el of document.scripts) {
+                if (el.src || !el.textContent) {
+                    continue;
+                }
+                const body = el.textContent.length > PASSIVE_MAX_PER_NODE
+                    ? el.textContent.slice(0, PASSIVE_MAX_PER_NODE)
+                    : el.textContent;
+                text += "\n" + body;
+                total += body.length;
+                if (total >= PASSIVE_MAX_TOTAL) {
+                    break;
+                }
+            }
+        } catch (error) {
+            // A hostile DOM must not take the scan down.
+        }
+        return text;
+    }
+
+    // Walk only the comment nodes instead of regex-scanning the whole HTML.
+    function hasSensitiveComment() {
+        try {
+            const root = document.documentElement;
+            if (!root) {
+                return false;
+            }
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
+            let node;
+            let scanned = 0;
+            while ((node = walker.nextNode())) {
+                const data = node.nodeValue || "";
+                if (COMMENT_SECRET_SEARCH.test(data)) {
+                    return true;
+                }
+                scanned += data.length;
+                if (scanned >= PASSIVE_MAX_TOTAL) {
+                    break;
+                }
+            }
+        } catch (error) {
+            // Ignore a malformed DOM.
+        }
+        return false;
+    }
+
+    // Read the page the browser already parsed and flag the exposures that need
+    // no request. Returns the set of passive finding types present, gated by the
+    // same options.functions flags as the network checks.
+    function scanPassive(functions) {
+        const found = new Set();
+        const scriptText = collectScriptText();
+
+        if (Boolean(functions.sourcemap) && SOURCEMAP_SEARCH.test(scriptText)) {
+            found.add("sourcemap");
+        }
+
+        if (Boolean(functions.secret) && SECRET_PATTERNS.some(re => re.test(scriptText))) {
+            found.add("secret");
+        }
+
+        if (Boolean(functions.comment) && hasSensitiveComment()) {
+            found.add("comment");
+        }
+
+        if (Boolean(functions.insecureform)) {
+            try {
+                for (const form of document.forms) {
+                    if (!form.querySelector('input[type="password" i]')) {
+                        continue;
+                    }
+                    const action = form.getAttribute("action") || "";
+                    if (location.protocol === "http:" || /^http:\/\//i.test(action)) {
+                        found.add("insecureform");
+                        break;
+                    }
+                }
+            } catch (error) {
+                // Ignore a malformed form collection.
+            }
+        }
+
+        // An http sub-resource on an https page: only genuine mixed content,
+        // never a plain <a> link to an http site.
+        if (Boolean(functions.mixedcontent) && location.protocol === "https:") {
+            try {
+                for (const el of document.querySelectorAll(MIXED_CONTENT_SELECTOR)) {
+                    const url = el.getAttribute("src") || el.getAttribute("href") || el.getAttribute("data") || "";
+                    if (/^http:\/\//i.test(url)) {
+                        found.add("mixedcontent");
+                        break;
+                    }
+                }
+            } catch (error) {
+                // Ignore a malformed selector match.
+            }
+        }
+
+        // The page already links to a repository, dotenv or backup path.
+        if (Boolean(functions.exposedlink)) {
+            try {
+                for (const el of document.querySelectorAll("a[href],[src]")) {
+                    const url = el.getAttribute("href") || el.getAttribute("src") || "";
+                    if (EXPOSED_LINK_SEARCH.test(url)) {
+                        found.add("exposedlink");
+                        break;
+                    }
+                }
+            } catch (error) {
+                // Ignore a malformed selector match.
+            }
+        }
+
+        return found;
     }
 
     // A page that answers 200 with prose (a soft 404, an SPA fallback) can still
@@ -236,23 +553,12 @@ if (typeof window.dotGitInjected === 'undefined') {
 
     // Check for exposed .DS_Store file
     async function checkDSStore(url, timeout) {
-        const to_check = url + DS_STORE;
-
-        try {
-            const response = await fetchWithTimeout(to_check, {
-                timeout
-            });
-
-            if (response.status === 200) {
-                // Only the first 8 bytes matter, but a .DS_Store of a folder with
-                // tens of thousands of entries is a few MB: do not cut it short.
-                const text = await readText(response, 5 * 1024 * 1024);
-                if (text !== null && text.startsWith(DS_STORE_HEADER)) {
-                    return true;
-                }
-            }
-        } catch (error) {
-            // Ignore error
+        // Only the first 8 bytes decide it: a Range request avoids pulling a
+        // multi-megabyte .DS_Store. The 5 MB cap still covers a server that
+        // ignores Range and returns the whole file.
+        if (await checkMagic(url + DS_STORE, timeout, 5 * 1024 * 1024,
+            text => text.startsWith(DS_STORE_HEADER))) {
+            return true;
         }
 
         return false;
@@ -335,15 +641,26 @@ if (typeof window.dotGitInjected === 'undefined') {
 
             // Run core checks in parallel
             const functions = options.functions || {};
-            const [git, svn, hg, env, ds_store] = await Promise.all([
+
+            // Passive checks read the loaded page: no request. Start them at the
+            // next idle slot so they do not fight the page's own load, and let
+            // that wait overlap the network checks below.
+            const passivePromise = whenIdle(1500).then(() => scanPassive(functions));
+
+            const [git, svn, hg, env, ds_store, bzr, cvs, fossil] = await Promise.all([
                 Boolean(functions.git) ? checkGit(url, timeout) : Promise.resolve(false),
                 Boolean(functions.svn) ? checkSvn(url, timeout) : Promise.resolve(false),
                 Boolean(functions.hg) ? checkHg(url, timeout) : Promise.resolve(false),
                 Boolean(functions.env) ? checkEnv(url, timeout) : Promise.resolve(false),
-                Boolean(functions.ds_store) ? checkDSStore(url, timeout) : Promise.resolve(false)
+                Boolean(functions.ds_store) ? checkDSStore(url, timeout) : Promise.resolve(false),
+                Boolean(functions.bzr) ? checkBzr(url, timeout) : Promise.resolve(false),
+                Boolean(functions.cvs) ? checkCvs(url, timeout) : Promise.resolve(false),
+                Boolean(functions.fossil) ? checkFossil(url, timeout) : Promise.resolve(false)
             ]);
 
-            debugLog('Check results:', {git, svn, hg, env, ds_store});
+            const passive = await passivePromise;
+
+            debugLog('Check results:', {git, svn, hg, env, ds_store, bzr, cvs, fossil, passive: [...passive]});
 
             const types = [];
             if (git) types.push('git');
@@ -351,6 +668,10 @@ if (typeof window.dotGitInjected === 'undefined') {
             if (hg) types.push('hg');
             if (env) types.push('env');
             if (ds_store) types.push('ds_store');
+            if (bzr) types.push('bzr');
+            if (cvs) types.push('cvs');
+            if (fossil) types.push('fossil');
+            for (const type of passive) types.push(type);
 
             debugLog('Found types:', types);
 
@@ -390,6 +711,10 @@ if (typeof window.dotGitInjected === 'undefined') {
                 hg,
                 env,
                 ds_store,
+                bzr,
+                cvs,
+                fossil,
+                passive: [...passive],
                 securitytxt,
                 opensource
             };
@@ -401,6 +726,10 @@ if (typeof window.dotGitInjected === 'undefined') {
                 hg: false,
                 env: false,
                 ds_store: false,
+                bzr: false,
+                cvs: false,
+                fossil: false,
+                passive: [],
                 securitytxt: false,
                 opensource: false,
                 error: error.message
