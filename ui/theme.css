@@ -1,0 +1,339 @@
+/* DotGit shared theme: dark frosted glass.
+   An extension page cannot blur what lies behind its window, so the blur is
+   drawn in the page itself: soft colour orbs (.backdrop) sit behind panels
+   that use backdrop-filter. The accent follows the "Color" option, applied by
+   ui/theme.js as body[data-accent]. */
+
+:root {
+    color-scheme: dark;
+
+    --bg: #0b0d12;
+    --bg-2: #11141b;
+    --panel: rgba(255, 255, 255, 0.05);
+    --panel-strong: rgba(255, 255, 255, 0.075);
+    --panel-hover: rgba(255, 255, 255, 0.09);
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #eceef2;
+    --muted: #8a909c;
+    --faint: #5d636e;
+
+    --accent: #8b93a7;
+    --accent-soft: color-mix(in srgb, var(--accent) 22%, transparent);
+    --accent-line: color-mix(in srgb, var(--accent) 55%, transparent);
+
+    --danger: #ef5350;
+    --success: #4caf50;
+    --warning: #f4c430;
+
+    --radius-lg: 16px;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --blur: blur(20px) saturate(150%);
+    --shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
+
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+body[data-accent="grey"]   { --accent: #8b93a7; }
+body[data-accent="red"]    { --accent: #ef5350; }
+body[data-accent="green"]  { --accent: #43a047; }
+body[data-accent="blue"]   { --accent: #4f8cff; }
+body[data-accent="yellow"] { --accent: #f4c430; }
+body[data-accent="orange"] { --accent: #fb8c00; }
+body[data-accent="purple"] { --accent: #9c6bff; }
+body[data-accent="pink"]   { --accent: #ec407a; }
+body[data-accent="brown"]  { --accent: #a1887f; }
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    background: var(--bg);
+}
+
+body {
+    position: relative;
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.45 var(--font);
+    -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+    color: inherit;
+}
+
+a {
+    color: inherit;
+}
+
+::selection {
+    background: var(--accent-soft);
+}
+
+/* ── Blurred backdrop ───────────────────────────────────────────────── */
+
+.backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(60px);
+    opacity: 0.32;
+    transition: background 0.4s;
+}
+
+.orb-a {
+    width: 260px;
+    height: 260px;
+    top: -110px;
+    left: -80px;
+    background: var(--accent);
+}
+
+.orb-b {
+    width: 220px;
+    height: 220px;
+    top: 30%;
+    right: -110px;
+    background: #34456e;
+    opacity: 0.4;
+}
+
+.orb-c {
+    width: 320px;
+    height: 200px;
+    bottom: -120px;
+    left: 25%;
+    background: var(--accent);
+    opacity: 0.16;
+}
+
+/* Fine grain on top of the orbs keeps large blurred areas from banding. */
+.backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: 0.035;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.9) 0.5px, transparent 0.5px);
+    background-size: 3px 3px;
+}
+
+.layer {
+    position: relative;
+    z-index: 1;
+}
+
+/* ── Surfaces ───────────────────────────────────────────────────────── */
+
+.glass {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
+    box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.brand-logo {
+    flex: none;
+    display: block;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    box-shadow: 0 0 0 1px var(--border), 0 0 18px var(--accent-soft);
+}
+
+.muted {
+    color: var(--muted);
+}
+
+/* ── Buttons ────────────────────────────────────────────────────────── */
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--panel-strong);
+    font-weight: 550;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+
+.btn:hover {
+    background: var(--panel-hover);
+    border-color: var(--border-strong);
+}
+
+.btn:active {
+    transform: translateY(1px);
+}
+
+.btn-primary {
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
+}
+
+.btn-primary:hover {
+    background: color-mix(in srgb, var(--accent) 34%, transparent);
+    border-color: var(--accent);
+}
+
+.btn-danger:hover {
+    background: rgba(239, 83, 80, 0.18);
+    border-color: rgba(239, 83, 80, 0.5);
+}
+
+.icon-btn {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    cursor: pointer;
+    opacity: 0.72;
+    transition: background 0.15s, opacity 0.15s, border-color 0.15s;
+}
+
+.icon-btn:hover,
+.icon-btn:focus-visible {
+    opacity: 1;
+    background: var(--panel-hover);
+    border-color: var(--border);
+}
+
+.icon-btn.danger:hover,
+.icon-btn.armed {
+    opacity: 1;
+    background: rgba(239, 83, 80, 0.2);
+    border-color: rgba(239, 83, 80, 0.5);
+}
+
+/* Click handlers read the button itself: never let the icon be the target. */
+.icon-btn img,
+.btn img,
+.act img {
+    display: block;
+    pointer-events: none;
+}
+
+.icon-btn img {
+    width: 17px;
+    height: 17px;
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent-line);
+    outline-offset: 2px;
+}
+
+/* ── Switch (a styled checkbox) ─────────────────────────────────────── */
+
+.switch {
+    position: relative;
+    flex: none;
+    width: 36px;
+    height: 20px;
+    margin: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid var(--border);
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #cfd3da;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    transition: transform 0.2s, background 0.2s;
+}
+
+.switch:checked {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.switch:checked::after {
+    transform: translateX(16px);
+    background: #fff;
+}
+
+/* ── Form fields ────────────────────────────────────────────────────── */
+
+.field {
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: rgba(0, 0, 0, 0.25);
+    outline: none;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+textarea.field {
+    height: auto;
+    min-height: 84px;
+    padding: 8px 10px;
+    resize: vertical;
+    font-family: var(--mono);
+    font-size: 12px;
+}
+
+.field:focus {
+    border-color: var(--accent-line);
+    background: rgba(0, 0, 0, 0.35);
+}
+
+.field:invalid {
+    border-color: rgba(239, 83, 80, 0.6);
+}
+
+/* ── Scrollbars ─────────────────────────────────────────────────────── */
+
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}

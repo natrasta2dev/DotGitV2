@@ -1,61 +1,259 @@
-/* The page is rendered inside about:addons in Firefox and in a normal tab in
-   Chromium. `color-scheme` lets the browser paint the canvas and the native
-   controls (radios, number inputs, textarea, buttons) with the theme in use,
-   instead of a white textarea on a dark panel. */
-:root {
-    color-scheme: light dark;
-}
+/* Settings page layout. Tokens, glass, switch and fields: ui/theme.css. */
 
 body {
-    /* Body margins collapse and leave a 1px overflow inside the about:addons
-       frame; padding cannot collapse and keeps the height exact. */
+    min-height: 100vh;
+    font-size: 13.5px;
+}
+
+.page {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 24px 20px 48px;
+}
+
+/* ── Header ─────────────────────────────────────────────────────────── */
+
+.page-header {
+    position: sticky;
+    top: 12px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-radius: var(--radius-lg);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.brand-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+}
+
+h1 {
     margin: 0;
-    padding: 8px 16px 16px;
-    font-family: system-ui, sans-serif;
-    font-size: 14px;
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: 0.2px;
 }
 
-button,
-input,
-select,
-textarea {
-    font: inherit;
+.page-header p {
+    margin: 0;
+    font-size: 12.5px;
 }
 
-.option {
+.saved {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(76, 175, 80, 0.45);
+    background: rgba(76, 175, 80, 0.15);
+    color: #a5d6a7;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 0.2s, transform 0.2s;
+}
+
+.saved.show {
+    opacity: 1;
+    transform: none;
+}
+
+/* ── Two columns: section index + cards ─────────────────────────────── */
+
+.layout {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    margin-top: 16px;
+}
+
+.toc {
+    position: sticky;
+    top: 96px;
     display: flex;
     flex-direction: column;
-    margin-top: 10px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid rgba(128, 128, 128, 0.35);
+    gap: 2px;
+    padding: 8px;
 }
 
-.title-option {
-    align-items: center;
+.toc a {
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+    font-size: 13px;
+    text-decoration: none;
+    transition: background 0.15s, color 0.15s;
+}
+
+.toc a:hover,
+.toc a.current {
+    color: var(--text);
+    background: var(--panel-hover);
+}
+
+.toc a.current {
+    box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.sections {
     display: flex;
-    font-weight: 600;
+    flex-direction: column;
+    gap: 16px;
 }
 
-.input-text {
-    margin-left: 29px;
-    max-width: 320px;
+/* ── Cards and rows ─────────────────────────────────────────────────── */
+
+.card {
+    padding: 6px 0;
+    border-radius: var(--radius-lg);
+    scroll-margin-top: 96px;
 }
 
-a {
-    color: #0060df;
+.card-head {
+    padding: 12px 18px 8px;
 }
 
-@media (prefers-color-scheme: dark) {
-    a {
-        color: #45a1ff;
+.card-head h2 {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 650;
+}
+
+.card-head p {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 12.5px;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 11px 18px;
+    border-top: 1px solid var(--border);
+}
+
+.row-text {
+    min-width: 0;
+}
+
+.row-label {
+    display: block;
+    font-weight: 550;
+}
+
+.row-desc {
+    display: block;
+    margin-top: 1px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.row-control {
+    flex: none;
+}
+
+.row.stacked {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.row input[type="number"].field {
+    width: 110px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.row.warning {
+    background: rgba(244, 196, 48, 0.06);
+}
+
+.row.warning .row-desc {
+    color: #d8b85a;
+}
+
+.row-desc a {
+    color: var(--text);
+    text-decoration-color: var(--muted);
+    text-underline-offset: 2px;
+}
+
+/* ── Accent swatches ────────────────────────────────────────────────── */
+
+.swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.swatch {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    background: var(--swatch);
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+    box-shadow: 0 0 0 1px var(--border-strong);
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.swatch:hover {
+    transform: scale(1.1);
+}
+
+.swatch:checked {
+    border-color: var(--bg);
+    box-shadow: 0 0 0 2px var(--swatch), 0 0 14px var(--swatch);
+}
+
+/* ── Footer actions ─────────────────────────────────────────────────── */
+
+.danger-zone {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 18px;
+    border-radius: var(--radius-lg);
+}
+
+.danger-zone p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12.5px;
+}
+
+@media (max-width: 680px) {
+    .layout {
+        grid-template-columns: 1fr;
     }
-}
 
-a:hover {
-    color: #45a1ff;
-    text-decoration: underline;
-}
+    .toc {
+        position: static;
+        flex-direction: row;
+        overflow-x: auto;
+    }
 
-.textarea {
-    margin-left: 0;
+    .toc a {
+        flex: none;
+    }
+
+    .toc a.current {
+        box-shadow: inset 0 -2px 0 var(--accent);
+    }
 }

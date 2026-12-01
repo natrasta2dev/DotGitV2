@@ -1,263 +1,37 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>DotGit Options</title>
+    <title>DotGit · Settings</title>
     <meta charset="utf-8"/>
-    <link rel="stylesheet" type="text/css" href="options.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="../ui/theme.css">
+    <link rel="stylesheet" href="options.css">
+    <script src="../ui/theme.js"></script>
     <script src="options.js"></script>
 </head>
 <body>
-<section class="option">
-    <div class="browser-style title-option">
-        Enable functions
-    </div>
-    <div class="browser-style title-option">
-        .git
-        <input type="radio" id="gitOn" name="git" value="on" checked/>
-        <label for="gitOn">On</label>
+<div class="backdrop" aria-hidden="true">
+    <span class="orb orb-a"></span>
+    <span class="orb orb-b"></span>
+    <span class="orb orb-c"></span>
+</div>
 
-        <input type="radio" id="gitOff" name="git" value="off"/>
-        <label for="gitOff">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        .svn
-        <input type="radio" id="svnOn" name="svn" value="on" checked/>
-        <label for="svnOn">On</label>
+<div class="layer page">
+    <header class="glass page-header">
+        <div class="brand">
+            <img class="brand-logo" src="../icons/dotgit-48.png" alt="">
+            <div>
+                <h1>Settings</h1>
+                <p class="muted">Changes are saved as you make them.</p>
+            </div>
+        </div>
+        <span id="saved" class="saved" role="status" aria-live="polite">Saved</span>
+    </header>
 
-        <input type="radio" id="svnOff" name="svn" value="off"/>
-        <label for="svnOff">Off</label>
+    <div class="layout">
+        <nav id="toc" class="glass toc" aria-label="Sections"></nav>
+        <main id="sections" class="sections"></main>
     </div>
-    <div class="browser-style title-option">
-        .hg
-        <input type="radio" id="hgOn" name="hg" value="on" checked/>
-        <label for="hgOn">On</label>
-
-        <input type="radio" id="hgOff" name="hg" value="off"/>
-        <label for="hgOff">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        .env
-        <input type="radio" id="envOn" name="env" value="on" checked/>
-        <label for="envOn">On</label>
-
-        <input type="radio" id="envOff" name="env" value="off"/>
-        <label for="envOff">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        .DS_Store
-        <input type="radio" id="ds_storeOn" name="ds_store" value="on" checked/>
-        <label for="ds_storeOn">On</label>
-
-        <input type="radio" id="ds_storeOff" name="ds_store" value="off"/>
-        <label for="ds_storeOff">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        .bzr (Bazaar)
-        <input type="radio" id="bzrOn" name="bzr" value="on"/>
-        <label for="bzrOn">On</label>
-
-        <input type="radio" id="bzrOff" name="bzr" value="off" checked/>
-        <label for="bzrOff">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        CVS
-        <input type="radio" id="cvsOn" name="cvs" value="on"/>
-        <label for="cvsOn">On</label>
-
-        <input type="radio" id="cvsOff" name="cvs" value="off" checked/>
-        <label for="cvsOff">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        .fslckout (Fossil)
-        <input type="radio" id="fossilOn" name="fossil" value="on"/>
-        <label for="fossilOn">On</label>
-
-        <input type="radio" id="fossilOff" name="fossil" value="off" checked/>
-        <label for="fossilOff">Off</label>
-    </div>
-</section>
-<section class="option">
-    <div class="browser-style title-option">
-        Passive checks (read the loaded page, no extra request)
-    </div>
-    <div class="browser-style title-option">
-        Exposed source map
-        <input type="radio" id="sourcemapOn" name="sourcemap" value="on" checked/>
-        <label for="sourcemapOn">On</label>
-
-        <input type="radio" id="sourcemapOff" name="sourcemap" value="off"/>
-        <label for="sourcemapOff">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        Leaked secret / API key
-        <input type="radio" id="secretOn" name="secret" value="on" checked/>
-        <label for="secretOn">On</label>
-
-        <input type="radio" id="secretOff" name="secret" value="off"/>
-        <label for="secretOff">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        Insecure password form
-        <input type="radio" id="insecureformOn" name="insecureform" value="on" checked/>
-        <label for="insecureformOn">On</label>
-
-        <input type="radio" id="insecureformOff" name="insecureform" value="off"/>
-        <label for="insecureformOff">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        Sensitive HTML comment
-        <input type="radio" id="commentOn" name="comment" value="on" checked/>
-        <label for="commentOn">On</label>
-
-        <input type="radio" id="commentOff" name="comment" value="off"/>
-        <label for="commentOff">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        Mixed content (http on https)
-        <input type="radio" id="mixedcontentOn" name="mixedcontent" value="on" checked/>
-        <label for="mixedcontentOn">On</label>
-
-        <input type="radio" id="mixedcontentOff" name="mixedcontent" value="off"/>
-        <label for="mixedcontentOff">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        Exposed repo / backup link
-        <input type="radio" id="exposedlinkOn" name="exposedlink" value="on" checked/>
-        <label for="exposedlinkOn">On</label>
-
-        <input type="radio" id="exposedlinkOff" name="exposedlink" value="off"/>
-        <label for="exposedlinkOff">Off</label>
-    </div>
-</section>
-<section class="option">
-    <div class="browser-style title-option">
-        Theme
-    </div>
-    <div class="browser-style title-option">
-        <label for="color">Color</label>
-        <select id="color" class="browser-style input-text">
-            <option value="grey">Grey</option>
-            <option value="red">Red</option>
-            <option value="green">Green</option>
-            <option value="blue">Blue</option>
-            <option value="yellow">Yellow</option>
-            <option value="orange">Orange</option>
-            <option value="purple">Purple</option>
-            <option value="pink">Pink</option>
-            <option value="brown">Brown</option>
-        </select>
-    </div>
-</section>
-<section class="option">
-    <div class="browser-style title-option">
-        Notification<br>
-    </div>
-    <div class="browser-style title-option">
-        New finding found
-        <input type="radio" id="on1" name="notification_new_git" value="on" checked/>
-        <label for="on1">On</label>
-
-        <input type="radio" id="off1" name="notification_new_git" value="off"/>
-        <label for="off1">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        Download status
-        <input type="radio" id="on2" name="notification_download" value="on" checked/>
-        <label for="on2">On</label>
-
-        <input type="radio" id="off2" name="notification_download" value="off"/>
-        <label for="off2">Off</label>
-    </div>
-</section>
-<section class="option">
-    <div class="browser-style">
-        Check if the site is OpenSource by checking /.git/config/ and then on github/gitlab<br>
-        The icon will only appear if the site was found while this option was active<br>
-    </div>
-    <div class="browser-style title-option">
-        Check OpenSource
-        <input type="radio" id="on3" name="check_opensource" value="on" checked/>
-        <label for="on3">On</label>
-
-        <input type="radio" id="off3" name="check_opensource" value="off"/>
-        <label for="off3">Off</label>
-    </div>
-</section>
-<section class="option">
-    <div class="browser-style">
-        Check if the site has security.txt<br>
-        The icon will only appear if the site was found while this option was active<br>
-    </div>
-    <div class="browser-style title-option">
-        Check security.txt
-        <input type="radio" id="on4" name="check_securitytxt" value="on" checked/>
-        <label for="on4">On</label>
-
-        <input type="radio" id="off4" name="check_securitytxt" value="off"/>
-        <label for="off4">Off</label>
-    </div>
-</section>
-<section class="option">
-    <div class="browser-style title-option">
-        Blacklist hostname (comma separated and supports wildcards)<br>
-    </div>
-    <div class="browser-style title-option">
-        <label for="blacklist"></label>
-        <textarea class="browser-style input-text textarea" id="blacklist"></textarea>
-    </div>
-</section>
-<section class="option">
-    <div class="browser-style title-option">
-        Other<br>
-    </div>
-    <div class="browser-style title-option">
-        <label for="max_sites">Maximum sites shown</label>
-        <input class="browser-style input-text" type="number" id="max_sites" min="1" max="1000000000"/>
-    </div>
-    <div class="browser-style title-option">
-        <label for="request_timeout">Request timeout (seconds)</label>
-        <input class="browser-style input-text" type="number" id="request_timeout" min="5" max="300"/>
-    </div>
-    <div class="browser-style title-option">
-        Debug mode
-        <input type="radio" id="debugOn" name="debug" value="on"/>
-        <label for="debugOn">On</label>
-
-        <input type="radio" id="debugOff" name="debug" value="off" checked/>
-        <label for="debugOff">Off</label>
-    </div>
-    <div class="browser-style title-option">
-        Check failed requests (CORS blocked, not found, or other errors)
-        <input type="radio" id="checkFailedOn" name="check_failed" value="on"/>
-        <label for="checkFailedOn">On</label>
-
-        <input type="radio" id="checkFailedOff" name="check_failed" value="off" checked/>
-        <label for="checkFailedOff">Off</label>
-    </div>
-</section>
-<section class="option">
-    <div class="browser-style title-option">
-        Download<br>
-    </div>
-    <div class="browser-style title-option">
-        <label for="failed_in_a_row">Max failed in a row</label>
-        <input class="browser-style input-text" type="number" id="failed_in_a_row" min="1" max="1000000"/>
-    </div>
-    <div>
-        By changing the values below, the browser may become unstable!<br>
-        <a href="https://github.com/davtur19/DotGit/blob/master/README.md#how-the-download-works">
-            Change them only if you know what you are doing
-        </a><br><br>
-    </div>
-    <div class="browser-style title-option">
-        <label for="max_connections">Max simultaneous connections</label>
-        <input class="browser-style input-text" type="number" id="max_connections" min="1" max="1000"/>
-    </div>
-</section>
-<section class="reset">
-    <div class="browser-style title-option">
-        <button class="button default" id="reset_default">Reset to default settings</button>
-    </div>
-</section>
+</div>
 </body>
 </html>

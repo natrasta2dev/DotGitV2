@@ -20,6 +20,7 @@ ext_files=(
   lib
   options
   popup
+  ui
   LICENSE
 )
 

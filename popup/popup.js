@@ -6,42 +6,12 @@
 const IS_FIREFOX = typeof browser !== "undefined" &&
     typeof browser.runtime?.getBrowserInfo === "function";
 
-// add "view-source:" only in firefox, because chrome give this error: Not allowed to load local resource
-let HREF_PREFIX = IS_FIREFOX ? "view-source:" : "";
+// "view-source:" only in Firefox: Chrome answers "Not allowed to load local resource".
+const HREF_PREFIX = IS_FIREFOX ? "view-source:" : "";
 
-// The material icon font is gone: the <i>/<a> elements carry the colours,
-// sizes and radius, and the icon itself is a packaged svg swapped in here.
-function setIcon(host, name) {
-    const img = document.createElement("img");
-    img.setAttribute("src", chrome.runtime.getURL("icons/" + name + ".svg"));
-    img.setAttribute("alt", "");
-    host.replaceChildren(img);
-}
+const HOST_PERMISSIONS = ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"];
 
 let debug = false;
-
-// The theme is a CSS class name read from storage: accept only the values the
-// options page offers, so a hand-edited value cannot add arbitrary classes.
-const THEME_COLORS = ["grey", "red", "green", "blue", "yellow", "orange", "purple", "pink", "brown"];
-
-function themeColor(value) {
-    const color = String(value);
-    return THEME_COLORS.includes(color) ? color : "grey";
-}
-
-// A server that accepts the .DS_Store request and never answers used to leave
-// the overlay on "Loading..." for as long as the popup stayed open. Same option
-// and same range as the checks in the content script.
-let fetchTimeoutMs = 15000;
-
-function setFetchTimeout(value) {
-    const seconds = Number(value);
-    fetchTimeoutMs = (Number.isFinite(seconds) ? Math.min(Math.max(seconds, 5), 300) : 15) * 1000;
-}
-
-// Open Source Initiative keyhole, drawn inline so the list needs no extra
-// request: "public" (a globe) said little about a repository being open source.
-// Vector by Colin Viebrock for the Open Source Initiative, CC BY 2.5.
 
 function debugLog(...args) {
     if (debug) {
@@ -49,361 +19,420 @@ function debugLog(...args) {
     }
 }
 
-// Not supported on Firefox for Android
-if (typeof chrome.browserAction !== "undefined" && typeof chrome.browserAction.setBadgeText !== "undefined") {
-    chrome.browserAction.setBadgeText({
-        text: ""
-    });
-    // set width for desktop devices
-    // not working anymore on chrome, fixed with css
-    /*document.addEventListener("DOMContentLoaded", function () {
-        document.getElementById("hostsFound").style.width = "380px";
-    });*/
-} else if (typeof chrome.action !== "undefined" && typeof chrome.action.setBadgeText !== "undefined") {
-    chrome.action.setBadgeText({
-        text: ""
-    });
+// A server that accepts the .DS_Store request and never answers used to leave
+// the button busy for as long as the popup stayed open. Same option and same
+// range as the checks in the content script.
+let fetchTimeoutMs = 15000;
+
+function setFetchTimeout(value) {
+    const seconds = Number(value);
+    fetchTimeoutMs = (Number.isFinite(seconds) ? Math.min(Math.max(seconds, 5), 300) : 15) * 1000;
+}
+
+// Opening the popup acknowledges the findings: clear the badge.
+if (typeof chrome.action !== "undefined" && typeof chrome.action.setBadgeText !== "undefined") {
+    chrome.action.setBadgeText({text: ""});
+} else if (typeof chrome.browserAction !== "undefined" && typeof chrome.browserAction.setBadgeText !== "undefined") {
+    chrome.browserAction.setBadgeText({text: ""});
 }
 
 
-document.addEventListener("DOMContentLoaded", function () {
-    chrome.storage.local.get(["options"], function (options) {
-        if (!options.options) return;
-        const color = themeColor(options.options.color);
-        const list = document.getElementsByClassName("custom-color");
-        for (let n = 0; n < list.length; ++n) {
-            list[n].className += " " + color;
+// ── Finding catalogue ──────────────────────────────────────────────────────
+//
+// One entry per finding type: its badge, a human label, the category used by
+// the filter chips, and where the link points. `path` is appended to the site
+// origin; `source: true` opens it as source (Firefox view-source:).
+
+const FINDINGS = {
+    git:          {badge: "GIT",    label: "Exposed .git repository",          cat: "repo", path: "/.git/config", source: true},
+    svn:          {badge: "SVN",    label: "Exposed .svn working copy",        cat: "repo", path: "/.svn/", source: true},
+    hg:           {badge: "HG",     label: "Exposed Mercurial repository",     cat: "repo", path: "/.hg/", source: true},
+    bzr:          {badge: "BZR",    label: "Exposed Bazaar repository",        cat: "repo", path: "/.bzr/", source: true},
+    cvs:          {badge: "CVS",    label: "Exposed CVS working copy",         cat: "repo", path: "/CVS/", source: true},
+    fossil:       {badge: "FSL",    label: "Exposed Fossil checkout",          cat: "repo", path: "/.fslckout", source: true},
+    env:          {badge: "ENV",    label: "Exposed .env file",                cat: "repo", path: "/.env", source: true},
+    ds_store:     {badge: "DS",     label: "Exposed .DS_Store",                cat: "repo", path: "/.DS_Store", source: true},
+
+    sourcemap:    {badge: "MAP",    label: "Source map exposed",               cat: "page"},
+    secret:       {badge: "KEY",    label: "Secret / API key in the page",     cat: "page"},
+    insecureform: {badge: "FORM",   label: "Password form over http",          cat: "page"},
+    comment:      {badge: "NOTE",   label: "Sensitive HTML comment",           cat: "page"},
+    mixedcontent: {badge: "HTTP",   label: "Mixed content on https",           cat: "page"},
+    exposedlink:  {badge: "LINK",   label: "Link to a repo or backup",         cat: "page"},
+
+    headers:      {badge: "HDR",    label: "Server version in HTTP headers",   cat: "f12"},
+    cookie:       {badge: "COOK",   label: "Session cookie readable by JS",    cat: "f12"},
+    storage:      {badge: "STOR",   label: "Token / secret in web storage",    cat: "f12"},
+
+    wp_users:     {badge: "WP·USR", label: "WordPress user enumeration",       cat: "wp", path: "/wp-json/wp/v2/users", source: true},
+    wp_xmlrpc:    {badge: "WP·RPC", label: "WordPress xmlrpc.php enabled",     cat: "wp", path: "/xmlrpc.php", source: true},
+    wp_debuglog:  {badge: "WP·LOG", label: "WordPress debug.log exposed",      cat: "wp", path: "/wp-content/debug.log", source: true},
+    wp_config:    {badge: "WP·CFG", label: "wp-config.php backup exposed",     cat: "wp", path: "/wp-config.php.bak", source: true},
+    wp_listing:   {badge: "WP·DIR", label: "WordPress directory listing",      cat: "wp", path: "/wp-content/uploads/", source: true}
+};
+
+const CATEGORIES = [
+    {id: "all",  label: "All"},
+    {id: "repo", label: "Repos"},
+    {id: "page", label: "Page"},
+    {id: "f12",  label: "F12"},
+    {id: "wp",   label: "WP"}
+];
+
+let activeFilter = "all";
+
+
+// ── Small helpers ──────────────────────────────────────────────────────────
+
+function el(tag, attrs = {}, children = []) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key === "text") {
+            node.textContent = value;
+        } else if (key === "dataset") {
+            Object.assign(node.dataset, value);
+        } else {
+            node.setAttribute(key, value);
         }
-    });
-});
+    }
+    for (const child of children) {
+        node.appendChild(child);
+    }
+    return node;
+}
+
+function iconImg(name) {
+    return el("img", {src: chrome.runtime.getURL("icons/" + name + ".svg"), alt: ""});
+}
+
+function setIcon(host, name) {
+    host.replaceChildren(iconImg(name));
+}
+
+// Storage values come from older versions or hand edits: only accept plain
+// http(s) URLs before they become an href.
+function httpUrl(value) {
+    try {
+        const url = new URL(String(value));
+        return url.protocol === "http:" || url.protocol === "https:" ? url : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+function displayHost(origin) {
+    const url = httpUrl(origin);
+    if (!url) return String(origin);
+    return url.protocol === "http:" ? "http://" + url.host : url.host;
+}
 
 
-function addElements(element, array, callback, downloading, max_sites) {
-    // A hand-edited storage can hold a non-array here: never let a bad value take
-    // the whole list down (the entries below get the same tolerance).
-    const activeDownloads = Array.isArray(downloading) ? downloading : [];
+// ── Rendering ──────────────────────────────────────────────────────────────
 
-    for (let i = array.length - 1; i > -1; i--) {
-        if (i < array.length - max_sites) {
-            break;
+function findingHref(item, info, origin) {
+    if (!info.path) {
+        return origin;   // page-level finding: open the page itself
+    }
+    let target = origin + info.path;
+    // WordPress findings remember the exact file that was read.
+    if (info.cat === "wp") {
+        const foundAt = httpUrl(item.foundAt);
+        if (foundAt && foundAt.origin === origin) {
+            target = foundAt.href;
         }
-        // Storage can hold junk from an old version or a hand edit: one bad
-        // entry must not take the whole list (and the popup) down.
-        if (array[i] === null || typeof array[i] !== "object") {
+    }
+    return (info.source ? HREF_PREFIX : "") + target;
+}
+
+function renderFinding(item, downloading) {
+    const type = String(item.type);
+    const info = FINDINGS[type] || {badge: type, label: type, cat: "page"};
+    const url = httpUrl(item.url);
+    if (!url) {
+        return null;
+    }
+    const origin = url.origin;
+
+    const href = findingHref(item, info, origin);
+    const labelLine = el("span", {class: "finding-label", text: info.label});
+
+    const row = el("li", {class: "finding", dataset: {cat: info.cat, type, url: origin}}, [
+        el("span", {class: "type-badge type-" + type.replace(/[^a-z_]/g, ""), title: type, text: info.badge}),
+        el("div", {class: "finding-main"}, [
+            el("a", {class: "finding-url", href, title: href.replace(/^view-source:/, ""), text: displayHost(origin)}),
+            labelLine
+        ])
+    ]);
+
+    const actions = el("div", {class: "finding-actions"});
+
+    const openSource = httpUrl(item.open);
+    if (type === "git" && openSource) {
+        const link = el("a", {class: "act act-opensource", href: openSource.href, title: "Open source: view the public repository"});
+        link.appendChild(iconImg("opensource"));
+        actions.appendChild(link);
+    }
+
+    const securityTxt = httpUrl(item.securitytxt);
+    if (securityTxt) {
+        const link = el("a", {class: "act act-security", href: HREF_PREFIX + securityTxt.href, title: "The site publishes a security.txt"});
+        link.appendChild(iconImg("security"));
+        actions.appendChild(link);
+    }
+
+    if (type === "ds_store") {
+        const btn = el("button", {type: "button", class: "act act-dsstore", title: "Download the parsed .DS_Store tree (text file)",
+            dataset: {action: "dsstore", url: origin}});
+        btn.appendChild(iconImg("folder_open"));
+        actions.appendChild(btn);
+    }
+
+    // Firefox for Android has no downloads API: the scan works there, the
+    // download button would not.
+    if (type === "git" && chrome.downloads && chrome.downloads.download) {
+        const busy = downloading.includes(origin);
+        const btn = el("button", {type: "button", class: "act act-download" + (busy ? " busy" : ""),
+            title: "Download the whole .git folder as a zip", dataset: {action: "download", url: origin}});
+        btn.appendChild(iconImg(busy ? "hourglass_empty" : "file_download"));
+        actions.appendChild(btn);
+        // Progress (success/failed/total) is written here by the download listener.
+        labelLine.appendChild(el("span", {class: "download-status", id: "ds:" + origin, title: "success / failed / total"}));
+    }
+
+    const del = el("button", {type: "button", class: "act act-delete", title: "Remove from the list",
+        dataset: {action: "delete", url: origin, type}});
+    del.appendChild(iconImg("delete"));
+    actions.appendChild(del);
+
+    row.appendChild(actions);
+    return row;
+}
+
+function renderList(findings, downloading, maxSites) {
+    const list = document.getElementById("hostsFound");
+    list.replaceChildren();
+    const safeDownloading = Array.isArray(downloading) ? downloading : [];
+
+    // Newest first, at most maxSites rows.
+    const shown = [];
+    for (let i = findings.length - 1; i >= 0 && shown.length < maxSites; i--) {
+        const item = findings[i];
+        if (item === null || typeof item !== "object") {
+            continue;   // junk from an old version must not take the list down
+        }
+        const row = renderFinding(item, safeDownloading);
+        if (row) {
+            list.appendChild(row);
+            shown.push(row);
+        }
+    }
+    renderFilters();
+    applyFilter();
+}
+
+function renderFilters() {
+    const nav = document.getElementById("filters");
+    const rows = [...document.querySelectorAll("#hostsFound .finding")];
+    const counts = {all: rows.length};
+    for (const row of rows) {
+        counts[row.dataset.cat] = (counts[row.dataset.cat] || 0) + 1;
+    }
+
+    nav.replaceChildren();
+    for (const category of CATEGORIES) {
+        if (category.id !== "all" && !counts[category.id]) {
             continue;
         }
-
-        /*
-        <li class="collection-item">
-            <span class="secondary-content">
-                    <i class="material-icons btn-small download">file_download</i>
-            </span>
-            <span class="truncate">
-                <a href="https://example.org/">testtesttesttesttesttesttesttesttesttesttesttest</a>
-            </span>
-        </li>
-        */
-        const listItem = document.createElement("li");
-        listItem.setAttribute("class", "collection-item");
-
-        const spanLink = document.createElement("span");
-        spanLink.setAttribute("class", "truncate");
-
-        const spanIcon = document.createElement("span");
-        spanIcon.setAttribute("class", "secondary-content");
-
-        const link = document.createElement("a");
-
-        // delete from list button
-        const spanDeleteWebsite = document.createElement("span");
-        spanDeleteWebsite.setAttribute("class", "secondary-content");
-        const deleteWebsite = document.createElement("i");
-        deleteWebsite.setAttribute("id", "del:" + array[i].type + ":" + callback(array[i].url));
-        deleteWebsite.setAttribute("class", "material-icons btn-small red delete");
-        deleteWebsite.setAttribute("title", "Delete website from the list");
-        setIcon(deleteWebsite, "delete");
-        spanDeleteWebsite.appendChild(deleteWebsite);
-        listItem.appendChild(spanDeleteWebsite);
-
-        const spanSecuritytxtStatus = document.createElement("span");
-        spanSecuritytxtStatus.setAttribute("class", "secondary-content");
-        const securitytxtStatus = document.createElement("a");
-        securitytxtStatus.setAttribute("class", "material-icons btn-small security-color security");
-        securitytxtStatus.setAttribute("title", "The Website has security.txt");
-        securitytxtStatus.setAttribute("href", HREF_PREFIX + callback(array[i].securitytxt));
-        setIcon(securitytxtStatus, "security");
-        spanSecuritytxtStatus.appendChild(securitytxtStatus);
-
-
-        if (callback(array[i].type) === "git") {
-            const spanDownloadStatus = document.createElement("span");
-            spanDownloadStatus.setAttribute("class", "secondary-content truncate");
-            const spanOpenSourceStatus = document.createElement("span");
-            spanOpenSourceStatus.setAttribute("class", "secondary-content");
-
-            const btnDownload = document.createElement("i");
-            btnDownload.setAttribute("id", "db:" + callback(array[i].url));
-            if (activeDownloads.includes(callback(array[i].url))) {
-                btnDownload.setAttribute("class", "material-icons btn-small blue disabled");
-            } else {
-                btnDownload.setAttribute("class", "material-icons btn-small blue download");
-            }
-            btnDownload.setAttribute("title", "Download all files from the .git folder");
-            setIcon(btnDownload, "file_download");
-
-            const downloadStatus = document.createElement("div");
-            downloadStatus.setAttribute("class", "download-status");
-            downloadStatus.setAttribute("id", "ds:" + callback(array[i].url))
-            downloadStatus.setAttribute("title", "success/failed/total");
-            downloadStatus.innerText = "";
-
-            const openSourceStatus = document.createElement("a");
-            openSourceStatus.setAttribute("class", "btn-small opensource-color opensource");
-            openSourceStatus.setAttribute("title", "The Website is OpenSource");
-            openSourceStatus.setAttribute("href", callback(array[i].open));
-            setIcon(openSourceStatus, "opensource");
-
-            link.setAttribute("href", HREF_PREFIX + callback(array[i].url) + "/.git/config");
-            // Firefox for Android has no downloads API (removed in 79): the scan
-            // works there, the download button would not.
-            if (chrome.downloads && chrome.downloads.download) {
-                spanIcon.appendChild(btnDownload);
-            }
-            spanDownloadStatus.appendChild(downloadStatus);
-            spanOpenSourceStatus.appendChild(openSourceStatus);
-            listItem.appendChild(spanIcon);
-            if (callback(array[i].open) !== "false" && callback(array[i].open) !== "undefined") {
-                // check if it has the old version values (4.5)
-                if (callback(array[i].open) === "true") {
-                    openSourceStatus.setAttribute("href", "about:blank");
-                }
-                listItem.appendChild(spanOpenSourceStatus);
-            }
-            if (callback(array[i].securitytxt) !== "false" && callback(array[i].securitytxt) !== "undefined") {
-                listItem.appendChild(spanSecuritytxtStatus);
-            }
-            listItem.appendChild(spanDownloadStatus);
-        }
-        if (callback(array[i].type) === "svn") {
-            if (callback(array[i].securitytxt) !== "false" && callback(array[i].securitytxt) !== "undefined") {
-                listItem.appendChild(spanSecuritytxtStatus);
-            }
-            link.setAttribute("href", HREF_PREFIX + callback(array[i].url) + "/.svn/");
-        }
-        if (callback(array[i].type) === "hg") {
-            if (callback(array[i].securitytxt) !== "false" && callback(array[i].securitytxt) !== "undefined") {
-                listItem.appendChild(spanSecuritytxtStatus);
-            }
-            link.setAttribute("href", HREF_PREFIX + callback(array[i].url) + "/.hg/");
-        }
-        if (callback(array[i].type) === "env") {
-            if (callback(array[i].securitytxt) !== "false" && callback(array[i].securitytxt) !== "undefined") {
-                listItem.appendChild(spanSecuritytxtStatus);
-            }
-            link.setAttribute("href", HREF_PREFIX + callback(array[i].url) + "/.env");
-        }
-        if (callback(array[i].type) === "ds_store") {
-            const spanBrowse = document.createElement("span");
-            spanBrowse.setAttribute("class", "secondary-content");
-            const btnBrowse = document.createElement("i");
-            btnBrowse.setAttribute("id", "dsbrowse:" + callback(array[i].url));
-            btnBrowse.setAttribute("class", "material-icons btn-small amber darken-3 browse-dsstore");
-            btnBrowse.setAttribute("title", "Download the parsed .DS_Store tree (text file)");
-            setIcon(btnBrowse, "folder_open");
-            spanBrowse.appendChild(btnBrowse);
-            listItem.appendChild(spanBrowse);
-
-            if (callback(array[i].securitytxt) !== "false" && callback(array[i].securitytxt) !== "undefined") {
-                listItem.appendChild(spanSecuritytxtStatus);
-            }
-            link.setAttribute("href", HREF_PREFIX + callback(array[i].url) + "/.DS_Store");
-        }
-        // Extra version-control systems: a plain link to the exposed directory
-        // (or file), same as svn/hg above. No download button — only git has one.
-        const VCS_LINK = {bzr: "/.bzr/", cvs: "/CVS/", fossil: "/.fslckout"};
-        if (VCS_LINK[callback(array[i].type)]) {
-            if (callback(array[i].securitytxt) !== "false" && callback(array[i].securitytxt) !== "undefined") {
-                listItem.appendChild(spanSecuritytxtStatus);
-            }
-            link.setAttribute("href", HREF_PREFIX + callback(array[i].url) + VCS_LINK[callback(array[i].type)]);
-        }
-        // Passive findings describe the page itself: the link opens the site.
-        const PASSIVE_TYPES = ["sourcemap", "secret", "insecureform", "comment", "mixedcontent", "exposedlink"];
-        if (PASSIVE_TYPES.includes(callback(array[i].type))) {
-            if (callback(array[i].securitytxt) !== "false" && callback(array[i].securitytxt) !== "undefined") {
-                listItem.appendChild(spanSecuritytxtStatus);
-            }
-            link.setAttribute("href", callback(array[i].url));
-        }
-        link.innerText = callback(array[i].url);
-
-        spanLink.appendChild(link);
-        listItem.appendChild(spanLink);
-
-        // Appended last, shown first: the list item lays its children out
-        // right to left (see popup.css).
-        const BADGE_LABEL = {
-            ds_store: "DS", sourcemap: "MAP", secret: "KEY",
-            insecureform: "FORM", comment: "NOTE",
-            mixedcontent: "HTTP", exposedlink: "LINK"
-        };
-        const type = callback(array[i].type);
-        const typeBadge = document.createElement("span");
-        typeBadge.setAttribute("class", "type-badge type-" + type.replace(/[^a-z_]/g, ""));
-        typeBadge.setAttribute("title", type);
-        typeBadge.textContent = BADGE_LABEL[type] || type;
-        listItem.appendChild(typeBadge);
-        element.appendChild(listItem);
+        nav.appendChild(el("button", {
+            type: "button",
+            class: "chip",
+            "aria-pressed": String(activeFilter === category.id),
+            dataset: {filter: category.id}
+        }, [
+            document.createTextNode(category.label),
+            el("span", {class: "chip-count", text: String(counts[category.id] || 0)})
+        ]));
+    }
+    // Filters only help when there is more than one category to choose from.
+    nav.hidden = nav.children.length <= 2;
+    if (activeFilter !== "all" && !counts[activeFilter]) {
+        activeFilter = "all";
     }
 }
 
+function applyFilter() {
+    let visible = 0;
+    for (const row of document.querySelectorAll("#hostsFound .finding")) {
+        const show = activeFilter === "all" || row.dataset.cat === activeFilter;
+        row.hidden = !show;
+        if (show) visible++;
+    }
+    for (const chip of document.querySelectorAll("#filters .chip")) {
+        chip.setAttribute("aria-pressed", String(chip.dataset.filter === activeFilter));
+    }
+    document.getElementById("empty").hidden = visible > 0;
+}
+
+function setFoundTitle(count) {
+    document.getElementById("hostsFoundTitle").textContent =
+        count === 0 ? "Nothing found yet" : count + (count === 1 ? " finding" : " findings");
+}
+
+
+// ── Actions ────────────────────────────────────────────────────────────────
+
+// "Delete all" needs a second click within 3 s: one stray click used to wipe
+// every finding.
+let resetTimer = null;
+
+function handleReset(button) {
+    if (!button.classList.contains("armed")) {
+        button.classList.add("armed");
+        button.title = "Click again to delete every finding";
+        resetTimer = setTimeout(() => {
+            button.classList.remove("armed");
+            button.title = "Delete all findings";
+        }, 3000);
+        return;
+    }
+    clearTimeout(resetTimer);
+    // The background owns these lists and writes them under the scanner's lock.
+    chrome.runtime.sendMessage({type: "RESET_STATE"}, () => {
+        void chrome.runtime.lastError;
+        window.location.reload();
+    });
+}
+
+function handleDownload(button) {
+    if (button.classList.contains("busy")) return;
+    button.classList.add("busy");
+    setIcon(button, "hourglass_empty");
+    // The background records the pending download before starting it.
+    chrome.runtime.sendMessage({type: "download", url: button.dataset.url}, () => {
+        void chrome.runtime.lastError;
+        button.classList.remove("busy");
+        setIcon(button, "file_download");
+    });
+}
+
+function handleDelete(button) {
+    const row = button.closest(".finding");
+    button.disabled = true;
+    chrome.runtime.sendMessage({
+        type: "DELETE_FINDING",
+        findingType: button.dataset.type,
+        url: button.dataset.url
+    }, (response) => {
+        void chrome.runtime.lastError;
+        if (!response || !response.removed) {
+            button.disabled = false;
+            return;
+        }
+        setFoundTitle(response.remaining);
+        if (!row) return;
+        row.classList.add("removing");
+        setTimeout(() => {
+            row.remove();
+            renderFilters();
+            applyFilter();
+        }, 180);
+    });
+}
 
 document.addEventListener("click", async (event) => {
-    const button = event.target;
+    const target = event.target.closest("button");
+    if (!target) return;
 
-    if (button.id === "request-permissions") {
-        await requestPermissions();
-    } else if (button.id === "reset") {
-        // The background owns these lists: it writes them under the same lock
-        // used by the scanner, so a finding stored meanwhile is not wiped.
-        chrome.runtime.sendMessage({type: "RESET_STATE"}, function () {
-            void chrome.runtime.lastError;
-            window.location.reload();
-        });
-    } else if (button.classList.contains("download")) {
-        const url = button.id.substring(3);
+    if (target.dataset.filter) {
+        activeFilter = target.dataset.filter;
+        applyFilter();
+        return;
+    }
 
-        button.setAttribute("class", "material-icons btn-small blue disabled");
-        // The background records the pending download before starting it.
-        chrome.runtime.sendMessage({
-            type: "download",
-            url: url
-        }, function () {
-            void chrome.runtime.lastError;
-            button.setAttribute("class", "material-icons btn-small blue download");
-        });
-    } else if (button.classList.contains("delete")) {
-        // id is "del:<type>:<url>"
-        const split = button.id.split(":");
-        const findingType = split[1];
-        const url = split.slice(2).join(":");
-        const listItem = button.closest("li");
-
-        button.setAttribute("class", "material-icons btn-small red disabled");
-        chrome.runtime.sendMessage({
-            type: "DELETE_FINDING",
-            findingType: findingType,
-            url: url
-        }, function (response) {
-            void chrome.runtime.lastError;
-            if (!response || !response.removed) {
-                button.setAttribute("class", "material-icons btn-small red delete");
-                return;
+    switch (target.dataset.action || target.id) {
+        case "request-permissions":
+            await requestPermissions();
+            break;
+        case "reset":
+            handleReset(target);
+            break;
+        case "download":
+            handleDownload(target);
+            break;
+        case "delete":
+            handleDelete(target);
+            break;
+        case "dsstore":
+            downloadDSStoreTree(target.dataset.url, target);
+            break;
+        case "options":
+            if (chrome.runtime.openOptionsPage) {
+                chrome.runtime.openOptionsPage();
+            } else {
+                window.open(chrome.runtime.getURL("options/options.html"));
             }
-            if (listItem) {
-                listItem.remove();
-            }
-            setFoundTitle(response.remaining);
-        });
-    } else if (button.classList.contains("browse-dsstore")) {
-        const url = button.id.substring("dsbrowse:".length);
-        downloadDSStoreTree(url, button);
-    } else if (button.id === "options") {
-        if (chrome.runtime.openOptionsPage) {
-            chrome.runtime.openOptionsPage();
-        } else {
-            window.open(chrome.runtime.getURL('options.html'));
-        }
-    } else if (button.id === "about") {
-        window.open(chrome.runtime.getURL('about.html'));
+            break;
+        case "about":
+            window.open(chrome.runtime.getURL("about.html"));
+            break;
     }
 });
 
-// The max is kept on the element: the counter text no longer has to be parsed.
-function setFoundTitle(count, maxSites) {
-    const title = document.getElementById("hostsFoundTitle");
-    if (maxSites !== undefined) {
-        title.dataset.max = String(maxSites);
-    }
-    title.textContent = count + " found · max " + (title.dataset.max || 100);
-}
 
+// ── Startup ────────────────────────────────────────────────────────────────
 
-document.addEventListener("DOMContentLoaded", function () {
-    chrome.storage.local.get(["withExposedGit", "downloading", "options"], function (visitedSite) {
-        // Do not skip rendering when options are not written yet: the popup can
-        // open before the background has initialised them.
-        const storedMaxSites = Number(visitedSite.options?.max_sites);
-        const maxSites = Number.isFinite(storedMaxSites)
-            ? Math.min(Math.max(Math.trunc(storedMaxSites), 1), 1000000000)
-            : 100;
-        setFetchTimeout(visitedSite.options?.request_timeout);
-        setFoundTitle(0, maxSites);
-        if (typeof visitedSite.withExposedGit !== "undefined" && visitedSite.withExposedGit.length !== 0) {
-            let max_sites = maxSites;
-            setFoundTitle(visitedSite.withExposedGit.length);
+document.addEventListener("DOMContentLoaded", () => {
+    chrome.storage.local.get(["withExposedGit", "downloading", "options"], (stored) => {
+        // Do not wait for the options: the popup can open before the
+        // background has initialised them.
+        const options = stored.options || {};
+        debug = Boolean(options.debug);
+        setFetchTimeout(options.request_timeout);
 
-            let hostElementFound = document.getElementById("hostsFound");
-            if (typeof visitedSite.downloading !== "undefined" && visitedSite.downloading.length !== 0) {
-                addElements(hostElementFound, visitedSite.withExposedGit, function (url) {
-                    return `${url}`;
-                }, visitedSite.downloading, max_sites);
-            } else {
-                addElements(hostElementFound, visitedSite.withExposedGit, function (url) {
-                    return `${url}`;
-                }, [], max_sites);
-            }
-        }
+        const storedMax = Number(options.max_sites);
+        const maxSites = Number.isFinite(storedMax) ? Math.min(Math.max(Math.trunc(storedMax), 1), 1000000000) : 100;
+
+        const findings = Array.isArray(stored.withExposedGit) ? stored.withExposedGit : [];
+        setFoundTitle(findings.length);
+        renderList(findings, stored.downloading, maxSites);
+    });
+
+    checkPermissions().then((granted) => {
+        document.getElementById("permissions-banner").hidden = granted;
     });
 });
 
 
-chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
-    // The popup only tracks download progress. Other messages (FINDINGS_FOUND,
-    // GIT_FOUND, ...) belong to the background: answering them here would resolve
-    // the content script's await before the background has written to storage.
+// Download progress sent by the background.
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    // Other messages (FINDINGS_FOUND, ...) belong to the background: answering
+    // them here would resolve the content script's await too early.
     if (request.type !== "downloadStatus") {
         return false;
     }
-
-    const statusElement = document.getElementById("ds:" + request.url);
-    if (!statusElement) {
+    const status = document.getElementById("ds:" + request.url);
+    if (!status) {
         return false;
     }
-
-    let downloadStatusText = statusElement.innerText;
-    let downloadStatusArr = [];
-    if (downloadStatusText === "") {
-        downloadStatusText = "0/0/0";
-    }
-    downloadStatusArr = downloadStatusText.split("/");
-    if (request.downloadStatus.successful) {
-        downloadStatusArr[0] = request.downloadStatus.successful.toString();
-    }
-    if (request.downloadStatus.failed) {
-        downloadStatusArr[1] = request.downloadStatus.failed.toString();
-    }
-    if (request.downloadStatus.total) {
-        downloadStatusArr[2] = request.downloadStatus.total.toString();
-    }
-    statusElement.innerText = downloadStatusArr.join("/");
-
+    const current = (status.textContent || "0/0/0").split("/");
+    const progress = request.downloadStatus || {};
+    if (progress.successful) current[0] = String(progress.successful);
+    if (progress.failed) current[1] = String(progress.failed);
+    if (progress.total) current[2] = String(progress.total);
+    status.textContent = current.join("/");
     sendResponse({status: true});
     return false;
 });
 
-async function checkPermissions() {
-    try {
-        // On Chrome, we have permissions by default from manifest
-        if (!IS_FIREFOX) {
-            return true;
-        }
 
-        // Only check permissions on Firefox
-        const hasPermissions = await browser.permissions.contains({
-            origins: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"]
-        });
-        return hasPermissions;
+// ── Permissions (Firefox only: Chrome grants host permissions at install) ──
+
+async function checkPermissions() {
+    if (!IS_FIREFOX) {
+        return true;
+    }
+    try {
+        return await browser.permissions.contains({origins: HOST_PERMISSIONS});
     } catch (error) {
         debugLog('Error checking permissions:', error);
         return false;
@@ -411,19 +440,12 @@ async function checkPermissions() {
 }
 
 async function requestPermissions() {
+    if (!IS_FIREFOX) {
+        return true;
+    }
     try {
-        // On Chrome, we don't need to request permissions
-        if (!IS_FIREFOX) {
-            return true;
-        }
-
-        // Only request permissions on Firefox
-        const granted = await browser.permissions.request({
-            origins: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"]
-        });
+        const granted = await browser.permissions.request({origins: HOST_PERMISSIONS});
         if (granted) {
-            document.getElementById('permissions-banner').style.display = 'none';
-            // Reload popup to show contents
             window.location.reload();
         }
         return granted;
@@ -433,36 +455,13 @@ async function requestPermissions() {
     }
 }
 
-document.addEventListener("DOMContentLoaded", async function () {
-    // Load options to get debug value
-    chrome.storage.local.get(["options"], function (result) {
-        if (result.options && typeof result.options.debug !== "undefined") {
-            debug = Boolean(result.options.debug);
-        }
-    });
-
-    // Only check permissions on Firefox
-    if (IS_FIREFOX) {
-        const hasPermissions = await checkPermissions();
-        if (!hasPermissions) {
-            document.getElementById('permissions-banner').style.display = 'block';
-        } else {
-            document.getElementById('permissions-banner').style.display = 'none';
-        }
-    } else {
-        // On Chrome, hide the banner by default
-        document.getElementById('permissions-banner').style.display = 'none';
-    }
-});
-
 
 // ── DS_Store tree export ───────────────────────────────────────────────────
 //
-// One click on the amber folder icon exports the site's .DS_Store as a plain
-// text file in the style of the terminal "tree" command. A .DS_Store only
-// names the entries of one directory, so each entry is probed once for its own
+// One click on the folder button exports the site's .DS_Store as a plain text
+// file in the style of the terminal "tree" command. A .DS_Store only names the
+// entries of one directory, so each entry is probed once for its own
 // .DS_Store: those that answer are folders, the rest are plain file names.
-// There is no panel to navigate: the only output is the downloaded file.
 
 const MAX_DS_STORE_BYTES = 20 * 1024 * 1024;
 const MAX_DS_STORE_DEPTH = 10;   // a malformed or self-referencing file must not loop forever
@@ -480,8 +479,7 @@ async function dssFetchEntries(baseUrl) {
         });
         if (response.status !== 200) return null;
 
-        // The body comes from the site: never buffer an unbounded one in the
-        // popup. A real .DS_Store is a few MB even for a huge folder.
+        // The body comes from the site: never buffer an unbounded one.
         const declared = Number(response.headers.get("content-length"));
         if (Number.isFinite(declared) && declared > MAX_DS_STORE_BYTES) return null;
         const buffer = await response.arrayBuffer();
@@ -518,42 +516,44 @@ async function dssPushEntries(baseUrl, entries, prefix, depth, out) {
 
 // Fetch the site's root .DS_Store, walk its folders and save the tree.
 async function downloadDSStoreTree(siteUrl, button) {
-    if (button.classList.contains("disabled")) return;
-    button.classList.add("disabled");
-    const restore = () => {
-        button.setAttribute("class", "material-icons btn-small amber darken-3 browse-dsstore");
+    if (button.classList.contains("busy")) return;
+    button.classList.remove("failed");
+    button.classList.add("busy");
+    setIcon(button, "hourglass_empty");
+
+    const done = (failed) => {
+        button.classList.remove("busy");
+        button.classList.toggle("failed", failed);
         setIcon(button, "folder_open");
     };
 
-    setIcon(button, "hourglass_empty");
-
     const rootEntries = await dssFetchEntries(siteUrl);
     if (!rootEntries) {
-        // The finding is stale (timed out, moved, junk data): the icon says so.
-        button.setAttribute("class", "material-icons btn-small red darken-3 browse-dsstore");
-        setIcon(button, "folder_open");
-        debugLog("DotGit: could not read " + siteUrl + "/.DS_Store");
+        // The finding is stale (timed out, moved, junk data): the button says so.
+        done(true);
+        button.title = "Could not read " + siteUrl + "/.DS_Store";
         return;
     }
 
-    const lines = [new URL(siteUrl).host + "/"];
+    const host = new URL(siteUrl).host;
+    const lines = [host + "/"];
     try {
         await dssPushEntries(siteUrl, rootEntries, "", 1, lines);
     } catch (error) {
         debugLog("DotGit: .DS_Store tree failed:", error);
     }
-    restore();
+    done(false);
     if (lines.length > 1) {
-        dssDownloadText(new URL(siteUrl).host, lines.join("\n") + "\n");
+        dssDownloadText(host, lines.join("\n") + "\n");
     }
 }
 
 function dssDownloadText(host, text) {
     const filename = host.replace(/:/g, "_") + ".dsstore.txt";
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+    const url = URL.createObjectURL(new Blob([text], {type: "text/plain"}));
 
     if (chrome.downloads && chrome.downloads.download) {
-        chrome.downloads.download({ url: url, filename: filename, saveAs: false });
+        chrome.downloads.download({url: url, filename: filename, saveAs: false});
         return;
     }
     const link = document.createElement("a");

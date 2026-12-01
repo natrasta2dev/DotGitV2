@@ -4,38 +4,50 @@
     <title>DotGit</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="../ui/theme.css"/>
     <link rel="stylesheet" href="popup.css"/>
     <base target="_blank">
+    <script src="../ui/theme.js"></script>
     <script src="dsstore_parser.js"></script>
     <script src="popup.js"></script>
 </head>
-<body class="custom-color">
+<body>
 <div class="backdrop" aria-hidden="true">
     <span class="orb orb-a"></span>
     <span class="orb orb-b"></span>
     <span class="orb orb-c"></span>
 </div>
 
-<div id="permissions-banner" class="glass banner" style="display: none;">
-    <p>DotGit needs permissions to check websites for exposed Git repositories.</p>
-    <button id="request-permissions" class="btn-primary">Grant permissions</button>
-</div>
+<main class="layer popup">
+    <section id="permissions-banner" class="glass banner" hidden>
+        <p>DotGit needs access to websites to check them for exposed files.</p>
+        <button id="request-permissions" class="btn btn-primary" type="button">Grant permissions</button>
+    </section>
 
-<header class="glass topbar custom-color">
-    <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <div class="brand-text">
-            <span class="brand-logo">DotGit</span>
-            <span id="hostsFoundTitle" class="counter">0 found · max 100</span>
+    <header class="glass topbar">
+        <div class="brand">
+            <img class="brand-logo" src="../icons/dotgit-48.png" alt="">
+            <div class="brand-text">
+                <span class="brand-name">DotGit</span>
+                <span id="hostsFoundTitle" class="counter">0 found</span>
+            </div>
         </div>
-    </div>
-    <nav class="actions">
-        <button class="icon-btn" title="About" id="about"><img src="../icons/info.svg" alt=""></button>
-        <button class="icon-btn" title="Settings" id="options"><img src="../icons/settings.svg" alt=""></button>
-        <button class="icon-btn danger" title="Delete all" id="reset"><img src="../icons/delete_forever.svg" alt=""></button>
-    </nav>
-</header>
+        <nav class="actions">
+            <button class="icon-btn" type="button" title="About" id="about"><img src="../icons/info.svg" alt=""></button>
+            <button class="icon-btn" type="button" title="Settings" id="options"><img src="../icons/settings.svg" alt=""></button>
+            <button class="icon-btn danger" type="button" title="Delete all findings" id="reset"><img src="../icons/delete_forever.svg" alt=""></button>
+        </nav>
+    </header>
 
-<ul class="collection" id="hostsFound"></ul>
+    <nav id="filters" class="filters" aria-label="Filter findings" hidden></nav>
+
+    <ul class="findings" id="hostsFound"></ul>
+
+    <section id="empty" class="glass empty" hidden>
+        <div class="empty-mark" aria-hidden="true"></div>
+        <p class="empty-title">No exposure found yet</p>
+        <p class="muted">Browse around: findings show up here.</p>
+    </section>
+</main>
 </body>
 </html>

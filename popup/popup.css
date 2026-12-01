@@ -1,109 +1,21 @@
-/* Sober dark glass theme. A popup cannot blur the page behind it, so the
-   blur is drawn here: a few soft colour orbs sit behind frosted panels. The
-   accent follows the "Color" option (body.custom-color.<name>). */
-
-:root {
-    color-scheme: dark;
-    --bg: #0d0f13;
-    --panel: rgba(255, 255, 255, 0.055);
-    --panel-hover: rgba(255, 255, 255, 0.085);
-    --border: rgba(255, 255, 255, 0.09);
-    --text: #e8eaed;
-    --muted: #8b9099;
-    --accent: #8b93a7;
-    --radius: 12px;
-}
-
-body.custom-color.grey   { --accent: #8b93a7; }
-body.custom-color.red    { --accent: #ef5350; }
-body.custom-color.green  { --accent: #43a047; }
-body.custom-color.blue   { --accent: #4f8cff; }
-body.custom-color.yellow { --accent: #f4c430; }
-body.custom-color.orange { --accent: #fb8c00; }
-body.custom-color.purple { --accent: #9c6bff; }
-body.custom-color.pink   { --accent: #ec407a; }
-body.custom-color.brown  { --accent: #a1887f; }
-
-* {
-    box-sizing: border-box;
-}
-
-html {
-    background: var(--bg);
-}
+/* Popup layout. Tokens, glass, buttons and backdrop come from ui/theme.css. */
 
 body {
-    /* No min-height in viewport units here: in a popup `vh` resolves to the
-       popup window height, so the document can never shrink below the size it
-       had when it was opened (clearing the list left a tall empty popup). */
-    position: relative;
+    /* No min-height in viewport units: in a popup `vh` is the popup height,
+       so the document could never shrink once opened. */
+    width: 420px;
+    overflow-x: hidden;
+}
+
+.popup {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    width: 420px;
-    margin: 0;
     padding: 10px;
-    overflow-x: hidden;
-    background: var(--bg);
-    color: var(--text);
-    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    -webkit-font-smoothing: antialiased;
 }
 
-/* ── Blurred background ─────────────────────────────────────────────── */
-
-.backdrop {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    overflow: hidden;
-    pointer-events: none;
-}
-
-.orb {
-    position: absolute;
-    border-radius: 50%;
-    filter: blur(48px);
-    opacity: 0.35;
-}
-
-.orb-a {
-    width: 220px;
-    height: 220px;
-    top: -80px;
-    left: -60px;
-    background: var(--accent);
-}
-
-.orb-b {
-    width: 180px;
-    height: 180px;
-    top: 40px;
-    right: -70px;
-    background: #3b4a6b;
-}
-
-.orb-c {
-    width: 240px;
-    height: 160px;
-    bottom: -90px;
-    left: 30%;
-    background: var(--accent);
-    opacity: 0.18;
-}
-
-body > :not(.backdrop) {
-    position: relative;
-    z-index: 1;
-    min-width: 0;
-}
-
-.glass {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    backdrop-filter: blur(18px) saturate(140%);
+[hidden] {
+    display: none !important;
 }
 
 /* ── Header ─────────────────────────────────────────────────────────── */
@@ -112,7 +24,7 @@ body > :not(.backdrop) {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 10px 10px 14px;
+    padding: 9px 9px 9px 12px;
 }
 
 .brand {
@@ -122,23 +34,15 @@ body > :not(.backdrop) {
     min-width: 0;
 }
 
-.brand-mark {
-    flex: none;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 12px var(--accent);
-}
-
 .brand-text {
     display: flex;
     flex-direction: column;
+    line-height: 1.25;
 }
 
-.brand-logo {
+.brand-name {
     font-size: 15px;
-    font-weight: 600;
+    font-weight: 650;
     letter-spacing: 0.2px;
 }
 
@@ -150,143 +54,164 @@ body > :not(.backdrop) {
 
 .actions {
     display: flex;
-    gap: 4px;
+    gap: 2px;
 }
 
-button {
-    font: inherit;
-    color: inherit;
+/* ── Category filters ───────────────────────────────────────────────── */
+
+.filters {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 1px;
 }
 
-.icon-btn {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    padding: 0;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    background: transparent;
+.chip {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--panel);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 550;
     cursor: pointer;
-    opacity: 0.75;
-    transition: background 0.15s, opacity 0.15s, border-color 0.15s;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
-.icon-btn:hover {
-    opacity: 1;
+.chip:hover {
+    color: var(--text);
     background: var(--panel-hover);
-    border-color: var(--border);
 }
 
-.icon-btn.danger:hover {
-    background: rgba(239, 83, 80, 0.18);
-    border-color: rgba(239, 83, 80, 0.35);
+.chip[aria-pressed="true"] {
+    color: var(--text);
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
 }
 
-/* The click handler reads the button's id and classes: the icon inside must
-   never be the event target. */
-.icon-btn img,
-.btn-small img {
+.chip-count {
+    min-width: 16px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    font: 600 10.5px/16px var(--mono);
+    text-align: center;
     pointer-events: none;
-    display: block;
 }
 
-.icon-btn img {
-    width: 18px;
-    height: 18px;
-}
+/* ── Findings ───────────────────────────────────────────────────────── */
 
-/* ── Findings list ──────────────────────────────────────────────────── */
-
-ul.collection {
+.findings {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    max-height: 480px;
+    max-height: 470px;
     margin: 0;
     padding: 0;
     overflow-y: auto;
     list-style: none;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
 }
 
-ul.collection:empty::after {
-    content: "No exposure found yet.\A Browse around: findings show up here.";
-    white-space: pre;
-    display: block;
-    padding: 28px 16px;
-    text-align: center;
-    color: var(--muted);
-    background: var(--panel);
-    border: 1px dashed var(--border);
-    border-radius: var(--radius);
+.findings:empty {
+    display: none;
 }
 
-/* popup.js appends the actions first and the link last: row-reverse lays
-   them out as [type][url ……][status][extras][download][delete]. */
-.collection-item {
-    min-width: 0;
+.finding {
     display: flex;
-    flex-direction: row-reverse;
-    justify-content: flex-end;
     align-items: center;
-    gap: 6px;
+    gap: 10px;
+    min-width: 0;
     padding: 8px 8px 8px 10px;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 10px;
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
-    transition: background 0.15s, border-color 0.15s;
+    border-radius: var(--radius);
+    -webkit-backdrop-filter: var(--blur);
+    backdrop-filter: var(--blur);
+    transition: background 0.15s, border-color 0.15s, opacity 0.2s, transform 0.2s;
 }
 
-.collection-item:hover {
+.finding:hover {
     background: var(--panel-hover);
-    border-color: rgba(255, 255, 255, 0.14);
+    border-color: var(--border-strong);
 }
 
-.secondary-content {
-    flex: none;
+.finding.removing {
+    opacity: 0;
+    transform: translateX(12px);
+}
+
+.finding-main {
+    flex: 1;
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    min-width: 0;
 }
 
-.truncate {
-    min-width: 0;
+.finding-url,
+.finding-label {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 
-.collection-item > .truncate:not(.secondary-content) {
-    flex: 1;
-}
-
-.collection-item a {
-    color: var(--text);
+.finding-url {
+    font-weight: 550;
     text-decoration: none;
 }
 
-.collection-item .truncate > a:hover {
+.finding-url:hover {
     text-decoration: underline;
     text-decoration-color: var(--muted);
     text-underline-offset: 2px;
 }
 
-.type-badge {
-    flex: none;
-    min-width: 42px;
-    padding: 2px 6px;
-    border-radius: 6px;
-    border: 1px solid currentColor;
-    font: 600 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-    letter-spacing: 0.5px;
-    text-align: center;
-    text-transform: uppercase;
-    opacity: 0.9;
+.finding-label {
+    color: var(--muted);
+    font-size: 11.5px;
 }
 
+.download-status {
+    margin-left: 6px;
+    color: var(--text);
+    font: 11px var(--mono);
+    font-variant-numeric: tabular-nums;
+}
+
+.download-status:empty {
+    display: none;
+}
+
+.finding-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* ── Type badge ─────────────────────────────────────────────────────── */
+
+.type-badge {
+    flex: none;
+    min-width: 50px;
+    padding: 3px 6px;
+    border-radius: 7px;
+    border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    font: 650 10px/1.4 var(--mono);
+    letter-spacing: 0.4px;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+/* Repositories and files */
 .type-git      { color: #ff8a65; }
 .type-svn      { color: #64b5f6; }
 .type-hg       { color: #b0bec5; }
@@ -295,86 +220,111 @@ ul.collection:empty::after {
 .type-bzr      { color: #80cbc4; }
 .type-cvs      { color: #a5d6a7; }
 .type-fossil   { color: #90caf9; }
-/* Passive findings (page-level warnings) share a warmer palette. */
+/* Page */
 .type-sourcemap    { color: #4db6ac; }
 .type-secret       { color: #ff5252; }
 .type-insecureform { color: #ffab40; }
 .type-comment      { color: #bcaaa4; }
 .type-mixedcontent { color: #ff7043; }
 .type-exposedlink  { color: #9fa8da; }
+/* F12 */
+.type-headers { color: #81d4fa; }
+.type-cookie  { color: #ffcc80; }
+.type-storage { color: #f48fb1; }
+/* WordPress: the WordPress blue, red for the config backup */
+.type-wp_users,
+.type-wp_xmlrpc,
+.type-wp_debuglog,
+.type-wp_listing { color: #5aaee0; }
+.type-wp_config  { color: #ff5252; }
 
-/* Small square action buttons. Colour names are the ones popup.js sets. */
-.btn-small {
+/* ── Row action buttons ─────────────────────────────────────────────── */
+
+.act {
     display: grid;
     place-items: center;
     width: 26px;
     height: 26px;
+    padding: 0;
     border-radius: 7px;
     border: 1px solid var(--border);
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(255, 255, 255, 0.05);
     cursor: pointer;
     transition: background 0.15s, border-color 0.15s, opacity 0.15s;
 }
 
-.btn-small img {
+.act img {
     width: 15px;
     height: 15px;
     opacity: 0.85;
 }
 
-.btn-small:hover img {
+.act:hover img {
     opacity: 1;
 }
 
-.btn-small.blue:hover {
+.act-download:hover {
     background: rgba(79, 140, 255, 0.25);
-    border-color: rgba(79, 140, 255, 0.5);
+    border-color: rgba(79, 140, 255, 0.55);
 }
 
-.btn-small.red:hover {
+.act-delete:hover {
     background: rgba(239, 83, 80, 0.22);
-    border-color: rgba(239, 83, 80, 0.45);
+    border-color: rgba(239, 83, 80, 0.5);
 }
 
-.btn-small.amber:hover {
+.act-dsstore:hover {
     background: rgba(255, 179, 0, 0.22);
-    border-color: rgba(255, 179, 0, 0.45);
+    border-color: rgba(255, 179, 0, 0.5);
 }
 
-/* A .DS_Store that could not be read is marked red without hover. */
-.btn-small.red.browse-dsstore {
+.act-dsstore.failed {
     background: rgba(239, 83, 80, 0.22);
-    border-color: rgba(239, 83, 80, 0.45);
+    border-color: rgba(239, 83, 80, 0.5);
 }
 
-/* Both used to inherit the stock button colour, so a repository that is open
-   source and one that publishes security.txt looked identical. */
-.opensource-color {
-    background: rgba(76, 175, 80, 0.18);
+/* Status markers: they are links (open the repo page / the security.txt). */
+.act-opensource {
+    background: rgba(76, 175, 80, 0.16);
     border-color: rgba(76, 175, 80, 0.45);
 }
 
-.security-color {
-    background: rgba(126, 87, 194, 0.22);
+.act-security {
+    background: rgba(126, 87, 194, 0.2);
     border-color: rgba(149, 117, 205, 0.5);
 }
 
-.btn-small.disabled {
-    opacity: 0.4;
+.act:disabled,
+.act.busy {
+    opacity: 0.45;
     cursor: progress;
 }
 
-.download-status {
-    color: var(--muted);
-    font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-variant-numeric: tabular-nums;
+/* ── Empty state & banner ───────────────────────────────────────────── */
+
+.empty {
+    padding: 26px 16px 22px;
+    text-align: center;
 }
 
-.download-status:empty {
-    display: none;
+.empty p {
+    margin: 0;
 }
 
-/* ── Permissions banner (Firefox) ───────────────────────────────────── */
+.empty-title {
+    margin-bottom: 2px !important;
+    font-weight: 600;
+}
+
+.empty-mark {
+    width: 38px;
+    height: 38px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, var(--accent), transparent 70%);
+    box-shadow: 0 0 24px var(--accent-soft);
+    opacity: 0.8;
+}
 
 .banner {
     padding: 12px;
@@ -385,14 +335,4 @@ ul.collection:empty::after {
 
 .banner p {
     margin: 0 0 10px;
-}
-
-.btn-primary {
-    padding: 6px 14px;
-    border: 0;
-    border-radius: 8px;
-    background: var(--accent);
-    color: #fff;
-    font-weight: 600;
-    cursor: pointer;
 }

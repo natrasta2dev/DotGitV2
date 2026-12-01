@@ -1,47 +1,68 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>About</title>
+    <title>DotGit · About</title>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="ui/theme.css">
+    <link rel="stylesheet" href="ui/about.css">
     <base target="_blank">
+    <script src="ui/theme.js"></script>
+    <script src="ui/about.js"></script>
 </head>
 <body>
-<h2>DotGit</h2>
-<ul>
-    <li>
-        <a href="https://github.com/davtur19/DotGit">Source code (GitHub)</a>
-    </li>
-    <li>
-        Use at your own risk. Usage might be illegal in certain circumstances.<br>
-        Only for educational purposes!
-    </li>
-    <li>
-        The extension saves all the domains you visit to avoid unnecessary http requests,<br>
-        if you want to clean this list just press the "Delete all" button (recycle bin icon).
-    </li>
-    <li><span>Dependencies:</span>
-        <ul>
+<div class="backdrop" aria-hidden="true">
+    <span class="orb orb-a"></span>
+    <span class="orb orb-b"></span>
+    <span class="orb orb-c"></span>
+</div>
+
+<main class="layer about">
+    <header class="glass hero">
+        <img class="hero-logo" src="icons/dotgit-128.png" alt="">
+        <h1>DotGit</h1>
+        <p class="muted">Finds exposed repositories, files and page-level leaks on the sites you visit.</p>
+        <span class="version" id="version"></span>
+        <div class="hero-links">
+            <a class="btn btn-primary" href="https://github.com/davtur19/DotGit">Source code</a>
+            <a class="btn" id="open-settings" href="options/options.html" target="_self">Settings</a>
+        </div>
+    </header>
+
+    <section class="glass card notice">
+        <h2>Use responsibly</h2>
+        <p>
+            DotGit reads files that a site already serves publicly. Only use it on sites you own
+            or are explicitly authorised to test. Use at your own risk: usage might be illegal in
+            certain circumstances.
+        </p>
+    </section>
+
+    <section class="glass card">
+        <h2>Privacy</h2>
+        <p>
+            The extension remembers every domain it has checked, so it never sends the same
+            requests twice. Clear that list with the <strong>Delete all</strong> button in the popup.
+        </p>
+    </section>
+
+    <section class="glass card">
+        <h2>Credits</h2>
+        <ul class="credits">
             <li>
-                <a href="https://github.com/nodeca/pako">Pako</a> by
-                <a href="https://github.com/mathiasbynens">Vitaly Puzrin</a> and
-                <a href="https://github.com/andr83">Andrei Tuputcyn</a>
+                <a href="https://github.com/nodeca/pako">Pako</a>
+                <span class="muted">by Vitaly Puzrin and Andrei Tuputcyn</span>
             </li>
             <li>
-                <a href="https://github.com/Stuk/jszip">JSZip</a> by
-                <a href="https://github.com/Stuk">Stuart Knightley</a>,
-                <a href="https://github.com/dduponchel">David Duponchel</a>, Franz Buchinger, António Afonso
+                <a href="https://github.com/Stuk/jszip">JSZip</a>
+                <span class="muted">by Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso</span>
             </li>
             <li>
-                <a href="https://github.com/Dogfalo/materialize">Materialize</a> by
-                <a href="https://materializecss.com/about.html#team">Materialize</a>
-            </li>
-            <li>
-                <a href="https://opensource.org/">Open Source Initiative</a> keyhole mark by
-                <a href="https://viebrock.ca/">Colin Viebrock</a> (CC BY 2.5), used as the
-                "this repository is open source" icon
+                <a href="https://opensource.org/">Open Source Initiative keyhole</a>
+                <span class="muted">by <a href="https://viebrock.ca/">Colin Viebrock</a> (CC BY 2.5), the "open source" icon</span>
             </li>
         </ul>
-    </li>
-</ul>
+    </section>
+</main>
 </body>
 </html>

@@ -1,0 +1,112 @@
+/* About page. Tokens and glass: ui/theme.css. */
+
+body {
+    min-height: 100vh;
+    font-size: 14px;
+}
+
+.about {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 40px 20px 56px;
+}
+
+.hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 24px 26px;
+    border-radius: var(--radius-lg);
+    text-align: center;
+}
+
+.hero-logo {
+    width: 72px;
+    height: 72px;
+    border-radius: 18px;
+    box-shadow: 0 0 0 1px var(--border), 0 0 40px var(--accent-soft);
+}
+
+.hero h1 {
+    margin: 16px 0 4px;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+}
+
+.hero p {
+    max-width: 420px;
+    margin: 0;
+}
+
+.version {
+    margin-top: 12px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-line);
+    background: var(--accent-soft);
+    font: 600 11.5px var(--mono);
+}
+
+.version:empty {
+    display: none;
+}
+
+.hero-links {
+    display: flex;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+.hero-links a {
+    text-decoration: none;
+}
+
+.card {
+    padding: 18px 20px;
+    border-radius: var(--radius-lg);
+}
+
+.card h2 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.card p {
+    margin: 0;
+    color: #c4c8d0;
+    line-height: 1.55;
+}
+
+.notice {
+    border-color: rgba(244, 196, 48, 0.35);
+    background: rgba(244, 196, 48, 0.07);
+}
+
+.credits {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.credits li {
+    display: flex;
+    flex-direction: column;
+}
+
+.credits a {
+    font-weight: 550;
+    text-decoration-color: var(--muted);
+    text-underline-offset: 2px;
+}
+
+.credits .muted a {
+    font-weight: inherit;
+}
