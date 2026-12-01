@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  lint:
+    name: Lint & validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Syntax-check every JavaScript file
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Every .js in the extension, skipping the minified vendor libs.
+          # -print0 + read -d '' is safe for any path; the loop fails the step
+          # on the first file that does not parse.
+          while IFS= read -r -d '' f; do
+            echo "checking $f"
+            node --check "$f"
+          done < <(find . -name '*.js' \
+            -not -path './lib/*' \
+            -not -path './node_modules/*' \
+            -not -path './dist/*' -print0)
+
+      - name: Validate manifest
+        run: node scripts/validate-manifest.mjs
+
+  package:
+    name: Package zip
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build extension zip
+        run: bash scripts/package.sh
+
+      - name: Upload zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dotgit-extension
+          path: dist/*.zip
+          if-no-files-found: error

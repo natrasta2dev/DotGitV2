@@ -1,0 +1,36 @@
+name: Release
+
+# Push a tag like v6.1.0 to build the zip and publish a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validate manifest
+        run: node scripts/validate-manifest.mjs
+
+      - name: Build extension zip
+        run: bash scripts/package.sh dist/DotGit-${{ github.ref_name }}.zip
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/DotGit-${{ github.ref_name }}.zip
+          generate_release_notes: true
+          body: |
+            Unpacked Chrome/Firefox extension.
+
+            **Install:** download `DotGit-${{ github.ref_name }}.zip`, unzip it, then
+            follow [docs/INSTALL.md](https://github.com/natrasta2dev/DotGitV2/blob/master/docs/INSTALL.md).

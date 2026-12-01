@@ -1,1 +1,12 @@
+# Build output
+/dist/
+/*.zip
+
+# OS / editor noise
+.DS_Store
+*.swp
+*~
 .idea
+
+# Node (only used by tooling, never shipped)
+node_modules/
